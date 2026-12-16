@@ -1,0 +1,7 @@
+Zemon
+Contains code derived from Aniyomi (https://github.com/aniyomiorg/aniyomi),
+licensed under the Apache License 2.0: the extension API (eu.kanade.tachiyomi.animesource.*),
+the network layer (eu.kanade.tachiyomi.network.*), tachiyomi.core.common.* helpers,
+ChildFirstPathClassLoader, and the logic of AnimeExtensionLoader, PackageInstallerInstallerAnime
+and EpisodeLoader (ported in app.zemon.*). Copied source is kept verbatim except for removal of
+string resources (i18n).
