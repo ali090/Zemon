@@ -133,6 +133,21 @@ class ExtensionInstaller(private val context: Context) {
         }
     }
 
+    /** Install an APK the user picked from storage (same session mechanism). */
+    suspend fun installLocal(uri: Uri) {
+        states.update { it + ("local" to InstallState.Installing) }
+        try {
+            withContext(Dispatchers.IO) {
+                val f = File(context.cacheDir, "local-ext.apk")
+                context.contentResolver.openInputStream(uri)!!.use { i -> f.outputStream().use { o -> i.copyTo(o) } }
+                commit("local", f)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to install local apk", e)
+            finish("local", InstallState.Error(e.message ?: e.javaClass.simpleName))
+        }
+    }
+
     fun uninstall(pkgName: String) {
         val intent = Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkgName"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

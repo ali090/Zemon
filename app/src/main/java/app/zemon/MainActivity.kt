@@ -5,7 +5,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Extension
@@ -27,6 +30,7 @@ import app.zemon.data.Store
 import app.zemon.ext.ExtensionManager
 import app.zemon.ui.BrowseTab
 import app.zemon.ui.DetailsScreen
+import app.zemon.ui.DownloadsScreen
 import app.zemon.ui.ExtensionsTab
 import app.zemon.ui.HomeTab
 import app.zemon.ui.LibraryTab
@@ -53,7 +57,12 @@ class MainActivity : ComponentActivity() {
                 var stack by remember { mutableStateOf(listOf<Screen>()) }
                 val top = stack.lastOrNull()
                 BackHandler(enabled = stack.isNotEmpty()) { stack = stack.dropLast(1) }
-                val nav = Nav(push = { stack = stack + it }, pop = { stack = stack.dropLast(1) })
+                val nav = Nav(
+                    push = { stack = stack + it },
+                    pop = { stack = stack.dropLast(1) },
+                    openTab = { tab = it; stack = emptyList() },
+                )
+                CrashDialog()
 
                 androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
                     when (top) {
@@ -79,10 +88,36 @@ class MainActivity : ComponentActivity() {
                         is Screen.Source -> SourceScreen(manager, top.sourceId, top.query, nav)
                         is Screen.Details -> DetailsScreen(manager, store, top.sourceId, top.anime, nav)
                         is Screen.Watch -> WatchScreen(manager, store, top.sourceId, top.anime, top.episodes, top.index, nav)
-                        Screen.Settings -> SettingsScreen(store, nav)
+                        Screen.Settings -> SettingsScreen(manager, store, nav)
+                        Screen.Downloads -> DownloadsScreen(manager, nav)
                     }
                 }
             }
         }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun CrashDialog() {
+        val file = remember { java.io.File(filesDir, ZemonApp.CRASH_FILE) }
+        var text by remember { mutableStateOf(runCatching { if (file.exists()) file.readText() else null }.getOrNull()) }
+        val t = text ?: return
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { file.delete(); text = null },
+            title = { Text("The app crashed last time") },
+            text = {
+                androidx.compose.foundation.layout.Column(
+                    Modifier.heightIn(max = 360.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                ) { Text(t.take(4000), style = androidx.compose.material3.MaterialTheme.typography.bodySmall) }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("crash", t))
+                }) { Text("Copy") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { file.delete(); text = null }) { Text("Dismiss") }
+            },
+        )
     }
 }

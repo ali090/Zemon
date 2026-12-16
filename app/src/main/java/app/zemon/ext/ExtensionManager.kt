@@ -106,5 +106,9 @@ class ExtensionManager(private val context: Context) {
         scope.launch { installer.install(ext) }
     }
 
+    fun installLocal(uri: android.net.Uri) {
+        scope.launch { installer.installLocal(uri) }
+    }
+
     fun uninstall(pkgName: String) = installer.uninstall(pkgName)
 }

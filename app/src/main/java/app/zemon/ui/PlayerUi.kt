@@ -76,7 +76,9 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
-import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import app.zemon.data.DownloadManager
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
@@ -193,8 +195,14 @@ private fun EpisodePlayer(
     val videosByHoster = remember { mutableStateMapOf<Int, List<Video>>() }
     val hosterErrors = remember { mutableStateMapOf<Int, String>() }
     var pending by remember { mutableIntStateOf(0) }
-    var current by remember { mutableStateOf<Video?>(null) }
-    var currentLabel by remember { mutableStateOf("") }
+    val downloads = remember { Injekt.get<DownloadManager>() }
+    val localFile = remember { downloads.localFile(source.id, episode.url) }
+    var current by remember {
+        mutableStateOf<Video?>(
+            localFile?.let { Video(videoUrl = Uri.fromFile(it).toString(), videoTitle = "Offline") },
+        )
+    }
+    var currentLabel by remember { mutableStateOf(if (localFile != null) "Downloaded" else "") }
     val saved = remember { store.progress(source.id, anime.url, episode.url) }
     var resumeMs by remember { mutableLongStateOf(if (saved != null && !saved.finished) saved.positionMs else 0L) }
     var playerRef by remember { mutableStateOf<ExoPlayer?>(null) }
@@ -225,6 +233,7 @@ private fun EpisodePlayer(
     }
 
     LaunchedEffect(Unit) {
+        if (localFile != null) return@LaunchedEffect
         try {
             val hs = withContext(Dispatchers.IO) { EpisodeLoader.getHosters(episode, source) }
             hosters = hs
@@ -236,7 +245,9 @@ private fun EpisodePlayer(
     }
 
     // ---------- the player ----------
-    val player = remember(current) { current?.let { buildPlayer(ctx, network, it, resumeMs) } }
+    val built = remember(current) { current?.let { v -> runCatching { buildPlayer(ctx, network, v, resumeMs) } } }
+    val player = built?.getOrNull()
+    val buildError = built?.exceptionOrNull()?.readable()
     var playing by remember(player) { mutableStateOf(false) }
     var buffering by remember(player) { mutableStateOf(true) }
     var playerError by remember(player) { mutableStateOf<String?>(null) }
@@ -408,18 +419,19 @@ private fun EpisodePlayer(
         }
         val statusText: String? = when {
             loadError != null -> "Failed to load sources:\n$loadError"
-            hsNow == null -> "Loading sources…"
+            localFile == null && hsNow == null -> "Loading sources…"
             current == null && !allTried -> "Loading videos…"
             current == null -> buildString {
                 append("No playable video found. Open the sources menu (top right) to pick a hoster.")
                 hosterErrors.values.firstOrNull()?.let { append("\n").append(it) }
             }
+            buildError != null -> "Could not start the player:\n$buildError"
             playerError != null -> "Playback error:\n$playerError\nOpen the sources menu to try another one."
             else -> null
         }
         if (statusText != null) {
             Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (loadError == null && playerError == null && (hsNow == null || !allTried)) CircularProgressIndicator()
+                if (loadError == null && playerError == null && buildError == null && localFile == null && (hsNow == null || !allTried)) CircularProgressIndicator()
                 Text(statusText, color = Color.White, modifier = Modifier.padding(top = 12.dp))
             }
         } else if (buffering) {
@@ -642,7 +654,16 @@ private fun EpisodePlayer(
 
 private fun buildPlayer(ctx: Context, network: NetworkHelper, video: Video, startMs: Long): ExoPlayer {
     val headerMap = video.headers?.let { h -> h.names().associateWith { n -> h[n].orEmpty() } }.orEmpty()
-    val dataSource = OkHttpDataSource.Factory(network.client).setDefaultRequestProperties(headerMap)
+    val ua = headerMap.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value
+        ?: network.defaultUserAgentProvider()
+    // Plain HttpURLConnection data source: media3's OkHttp module is built for OkHttp 4, the app runs OkHttp 5.
+    val http = DefaultHttpDataSource.Factory()
+        .setAllowCrossProtocolRedirects(true)
+        .setConnectTimeoutMs(20_000)
+        .setReadTimeoutMs(30_000)
+        .setUserAgent(ua)
+        .setDefaultRequestProperties(headerMap.filterKeys { !it.equals("User-Agent", true) })
+    val dataSource = DefaultDataSource.Factory(ctx, http)
     val subs = video.subtitleTracks.map {
         val mime = when {
             it.url.contains(".srt", true) -> MimeTypes.APPLICATION_SUBRIP

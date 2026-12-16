@@ -10,19 +10,31 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.zemon.data.Store
@@ -43,10 +55,17 @@ fun HomeTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav: Na
     val installed by manager.installed.collectAsState()
     val history by store.history.collectAsState()
     val library by store.library.collectAsState()
+    val homeAll by store.homeAll.collectAsState()
+    val homeSel by store.homeSources.collectAsState()
+    val profiles by store.profiles.collectAsState()
+    val activeId by store.activeId.collectAsState()
     val sources = installed.flatMap { it.sources }
     val sourceById = sources.associateBy { it.id }
+    val shownSources = if (homeAll) sources else sources.filter { it.id in homeSel }
     val continueList = remember(history) { store.continueWatching() }
     val favorites = library.filter { it.favorite }
+    var showPicker by remember { mutableStateOf(false) }
+    var showProfiles by remember { mutableStateOf(false) }
 
     LazyColumn(modifier.fillMaxSize()) {
         item {
@@ -61,7 +80,13 @@ fun HomeTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav: Na
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f),
                 )
+                IconButton(onClick = { showPicker = true }) { Icon(Icons.Default.Extension, null) }
+                IconButton(onClick = { nav.push(Screen.Downloads) }) { Icon(Icons.Default.Download, null) }
                 IconButton(onClick = { nav.push(Screen.Settings) }) { Icon(Icons.Default.Settings, null) }
+                Avatar(
+                    profiles.firstOrNull { it.id == activeId }?.name.orEmpty(),
+                    modifier = Modifier.padding(horizontal = 8.dp).clickable { showProfiles = true },
+                )
             }
         }
 
@@ -101,9 +126,91 @@ fun HomeTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav: Na
                     modifier = Modifier.padding(16.dp),
                 )
             }
+        } else if (shownSources.isEmpty()) {
+            item {
+                Text(
+                    "No extension selected for Home. Tap the extensions button above to choose.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
         }
 
-        items(sources, key = { "src" + it.id }) { source -> SourceRow(source, nav) }
+        items(shownSources, key = { "src" + it.id }) { source -> SourceRow(source, nav) }
+    }
+
+    if (showPicker) {
+        val exts by manager.installed.collectAsState()
+        AlertDialog(
+            onDismissRequest = { showPicker = false },
+            confirmButton = { TextButton(onClick = { showPicker = false }) { Text("Done") } },
+            title = { Text("Extensions on Home") },
+            text = {
+                androidx.compose.foundation.lazy.LazyColumn {
+                    item {
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("Show all extensions")
+                            Switch(checked = homeAll, onCheckedChange = { store.setHomeAll(it) })
+                        }
+                        HorizontalDivider()
+                    }
+                    if (exts.isEmpty()) item { Text("No extensions installed.", modifier = Modifier.padding(8.dp)) }
+                    exts.forEach { ext ->
+                        item(key = "e" + ext.pkgName) {
+                            Text(
+                                "${ext.name}  ·  ${ext.lang}",
+                                color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        }
+                        items(ext.sources, key = { "s" + it.id }) { s ->
+                            val checked = homeAll || s.id in homeSel
+                            ListItem(
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                headlineContent = { Text(s.name + if (s.lang != ext.lang) " (${s.lang})" else "") },
+                                trailingContent = {
+                                    Checkbox(
+                                        checked = checked, enabled = !homeAll,
+                                        onCheckedChange = { on -> store.setHomeSources(if (on) homeSel + s.id else homeSel - s.id) },
+                                    )
+                                },
+                                modifier = Modifier.clickable(enabled = !homeAll) {
+                                    store.setHomeSources(if (s.id in homeSel) homeSel - s.id else homeSel + s.id)
+                                },
+                            )
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    if (showProfiles) {
+        AlertDialog(
+            onDismissRequest = { showProfiles = false },
+            confirmButton = { TextButton(onClick = { showProfiles = false; nav.push(Screen.Settings) }) { Text("Manage") } },
+            dismissButton = { TextButton(onClick = { showProfiles = false }) { Text("Close") } },
+            title = { Text("Switch profile") },
+            text = {
+                androidx.compose.foundation.layout.Column {
+                    profiles.forEach { p ->
+                        ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            leadingContent = { Avatar(p.name) },
+                            headlineContent = {
+                                Text(p.name, color = if (p.id == activeId) MaterialTheme.colorScheme.primary else Color.Unspecified)
+                            },
+                            modifier = Modifier.clickable { store.switchProfile(p.id); showProfiles = false },
+                        )
+                    }
+                }
+            },
+        )
     }
 }
 
@@ -114,6 +221,7 @@ private fun SourceRow(source: AnimeSource, nav: Nav) {
         try {
             HomeCache.popular[source.id] = withContext(Dispatchers.IO) { source.getPopularAnime(1).animes.take(20) }
         } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             HomeCache.errors[source.id] = e.readable()
         }
     }

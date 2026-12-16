@@ -44,7 +44,15 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.zemon.data.DlStatus
+import app.zemon.data.DownloadManager
 import app.zemon.data.Store
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material3.CircularProgressIndicator
 import app.zemon.ext.ExtensionManager
 import coil3.compose.AsyncImage
 import coil3.network.httpHeaders
@@ -67,6 +75,9 @@ fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initi
     val installed by manager.installed.collectAsState()
     val library by store.library.collectAsState()
     val history by store.history.collectAsState()
+    val dm = remember { Injekt.get<DownloadManager>() }
+    val dEntries by dm.entries.collectAsState()
+    val dProgress by dm.progress.collectAsState()
     val source = installed.flatMap { it.sources }.firstOrNull { it.id == sourceId }
 
     var anime by remember { mutableStateOf(initial) }
@@ -198,7 +209,22 @@ fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initi
                                 }
                             },
                             trailingContent = {
-                                if (dim) Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                val d = dEntries.firstOrNull { it.id == "$sourceId|${ep.url}" }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (dim) Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                    when (d?.status) {
+                                        null -> IconButton(onClick = { source?.let { dm.enqueue(it, anime, ep) } }) { Icon(Icons.Default.Download, null) }
+                                        DlStatus.QUEUED, DlStatus.DOWNLOADING -> IconButton(onClick = { dm.cancelOrDelete(d!!.id) }) {
+                                            val pr = dProgress[d!!.id]
+                                            if (pr != null) CircularProgressIndicator(progress = { pr }, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                                            else CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                                        }
+                                        DlStatus.DONE -> Icon(Icons.Default.DownloadDone, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(12.dp))
+                                        DlStatus.FAILED -> IconButton(onClick = { source?.let { dm.retry(it, d!!) } }) {
+                                            Icon(Icons.Default.ErrorOutline, null, tint = MaterialTheme.colorScheme.error)
+                                        }
+                                    }
+                                }
                             },
                             modifier = Modifier.clickable {
                                 nav.push(Screen.Watch(sourceId, anime, eps, eps.indexOf(ep).coerceAtLeast(0)))

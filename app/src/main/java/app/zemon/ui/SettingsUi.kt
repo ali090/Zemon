@@ -1,5 +1,9 @@
 package app.zemon.ui
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,75 +16,279 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.drawable.toBitmap
+import app.zemon.data.DownloadManager
 import app.zemon.data.Store
+import app.zemon.ext.ExtensionManager
+import app.zemon.ext.InstallState
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
-fun SettingsScreen(store: Store, nav: Nav) {
+private fun Section(title: String, content: @Composable () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(16.dp),
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        Column(Modifier.padding(top = 8.dp)) { content() }
+    }
+}
+
+@Composable
+fun SettingsScreen(manager: ExtensionManager, store: Store, nav: Nav) {
+    val ctx = LocalContext.current
     val accent by store.accent.collectAsState()
     val amoled by store.amoled.collectAsState()
+    val profiles by store.profiles.collectAsState()
+    val activeId by store.activeId.collectAsState()
+    val installed by manager.installed.collectAsState()
+    val installStates by manager.installer.states.collectAsState()
+    val dm = remember { Injekt.get<DownloadManager>() }
+    val dEntries by dm.entries.collectAsState()
     val c = Color(accent)
+
+    var newProfile by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf<String?>(null) }
+    var deleting by remember { mutableStateOf<String?>(null) }
+    var nameText by remember { mutableStateOf("") }
+    var restoreText by remember { mutableStateOf<String?>(null) }
+
+    fun toast(m: String) = Toast.makeText(ctx, m, Toast.LENGTH_LONG).show()
+
+    val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            try {
+                ctx.contentResolver.openOutputStream(uri)!!.use { it.write(store.exportBackup(manager.repoUrl).toByteArray()) }
+                toast("Backup saved")
+            } catch (e: Exception) {
+                toast("Backup failed: ${e.message}")
+            }
+        }
+    }
+    val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try {
+                restoreText = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) }
+            } catch (e: Exception) {
+                toast("Cannot read file: ${e.message}")
+            }
+        }
+    }
+    val apkLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) manager.installLocal(uri)
+    }
 
     Column(Modifier.fillMaxSize()) {
         Bar("Settings", nav.pop)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-            Text("Accent color", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
-            Row(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AccentPresets.forEach { p ->
-                    Column(
-                        Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(Color(p))
-                            .border(if (p == accent) 3.dp else 0.dp, Color.White, CircleShape)
-                            .clickable { store.setAccent(p) },
-                    ) {}
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+
+            Section("Profiles") {
+                profiles.forEach { p ->
+                    ListItem(
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        leadingContent = { Avatar(p.name) },
+                        headlineContent = {
+                            Text(p.name, color = if (p.id == activeId) MaterialTheme.colorScheme.primary else Color.Unspecified)
+                        },
+                        supportingContent = if (p.id == activeId) ({ Text("Active") }) else null,
+                        trailingContent = {
+                            Row {
+                                IconButton(onClick = { nameText = p.name; renaming = p.id }) { Icon(Icons.Default.Edit, null) }
+                                if (profiles.size > 1) IconButton(onClick = { deleting = p.id }) { Icon(Icons.Default.Delete, null) }
+                            }
+                        },
+                        modifier = Modifier.clickable { store.switchProfile(p.id) },
+                    )
+                }
+                OutlinedButton(onClick = { nameText = ""; newProfile = true }, modifier = Modifier.padding(top = 8.dp)) {
+                    Text("Add profile")
+                }
+                Text(
+                    "Each profile has its own library, favorites, watch history and look.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+
+            Section("Appearance") {
+                Text("Accent color")
+                Row(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AccentPresets.forEach { p ->
+                        Column(
+                            Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(Color(p))
+                                .border(if (p == accent) 3.dp else 0.dp, Color.White, CircleShape)
+                                .clickable { store.setAccent(p) },
+                        ) {}
+                    }
+                }
+                fun set(r: Float = c.red, g: Float = c.green, b: Float = c.blue) = store.setAccent(Color(r, g, b).toArgb())
+                ColorSlider("R", c.red, Color.Red) { set(r = it) }
+                ColorSlider("G", c.green, Color.Green) { set(g = it) }
+                ColorSlider("B", c.blue, Color(0xFF4D8DFF)) { set(b = it) }
+                Text("#%06X".format(accent and 0xFFFFFF), color = c)
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("Pure black (AMOLED)")
+                    Switch(checked = amoled, onCheckedChange = { store.setAmoled(it) })
                 }
             }
-            Text("Custom color", style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
-            fun set(r: Float = c.red, g: Float = c.green, b: Float = c.blue) =
-                store.setAccent(Color(r, g, b).toArgb())
-            ColorSlider("R", c.red, Color.Red) { set(r = it) }
-            ColorSlider("G", c.green, Color.Green) { set(g = it) }
-            ColorSlider("B", c.blue, Color(0xFF4D8DFF)) { set(b = it) }
-            Text(
-                "#%06X".format(accent and 0xFFFFFF),
-                color = c,
-                modifier = Modifier.padding(vertical = 6.dp),
-            )
 
-            Row(
-                Modifier.fillMaxWidth().padding(top = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text("Pure black (AMOLED)")
-                Switch(checked = amoled, onCheckedChange = { store.setAmoled(it) })
+            Section("Installed extensions (${installed.size})") {
+                if (installed.isEmpty()) Text("Nothing installed yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                installed.forEach { ext ->
+                    ListItem(
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        leadingContent = {
+                            ext.icon?.let { Image(it.toBitmap(96, 96).asImageBitmap(), null, Modifier.size(40.dp)) }
+                        },
+                        headlineContent = { Text(ext.name) },
+                        supportingContent = { Text("${ext.lang} · v${ext.versionName} · ${ext.sources.size} sources") },
+                        trailingContent = { TextButton(onClick = { manager.uninstall(ext.pkgName) }) { Text("Uninstall") } },
+                    )
+                }
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { nav.openTab(3) }) { Text("Add extension") }
+                    OutlinedButton(onClick = { apkLauncher.launch(arrayOf("application/vnd.android.package-archive", "*/*")) }) {
+                        Text("From APK file")
+                    }
+                }
+                installStates["local"]?.let { st ->
+                    Text(
+                        when (st) {
+                            InstallState.Downloading -> "Preparing…"
+                            InstallState.Installing -> "Installing…"
+                            is InstallState.Error -> "Error: ${st.message}"
+                        },
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
             }
 
-            OutlinedButton(onClick = { store.clearHistory() }, modifier = Modifier.padding(top = 24.dp)) {
-                Text("Clear watch history")
+            Section("Downloads") {
+                Text("${dEntries.count { it.status == app.zemon.data.DlStatus.DONE }} episodes · ${formatBytes(dm.totalBytes())}")
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { nav.push(Screen.Downloads) }) { Text("Open downloads") }
+                    OutlinedButton(onClick = { dm.deleteAll() }) { Text("Delete all") }
+                }
             }
-            Text(
-                "Zemon 0.2 · runs Aniyomi extensions",
-                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 24.dp),
-            )
+
+            Section("Backup & restore") {
+                Text(
+                    "Saves all profiles (library, favorites, history, look) and the extension repository URL to a file. " +
+                        "Extensions and downloaded videos are not included.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        backupLauncher.launch("zemon-backup-" + SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date()) + ".json")
+                    }) { Text("Create backup") }
+                    OutlinedButton(onClick = { restoreLauncher.launch(arrayOf("application/json", "*/*")) }) { Text("Restore") }
+                }
+            }
+
+            Section("Data") {
+                OutlinedButton(onClick = { store.clearHistory(); toast("History cleared") }) { Text("Clear watch history (this profile)") }
+                Text(
+                    "Zemon 0.3 · runs Aniyomi extensions",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            }
         }
+    }
+
+    if (newProfile || renaming != null) {
+        AlertDialog(
+            onDismissRequest = { newProfile = false; renaming = null },
+            title = { Text(if (renaming != null) "Rename profile" else "New profile") },
+            text = { OutlinedTextField(value = nameText, onValueChange = { nameText = it }, singleLine = true, label = { Text("Name") }) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val r = renaming
+                    if (r != null) store.renameProfile(r, nameText) else store.switchProfile(store.addProfile(nameText).id)
+                    newProfile = false; renaming = null
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { newProfile = false; renaming = null }) { Text("Cancel") } },
+        )
+    }
+
+    deleting?.let { id ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Delete profile?") },
+            text = { Text("Its library, favorites and history will be removed.") },
+            confirmButton = { TextButton(onClick = { store.deleteProfile(id); deleting = null }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+        )
+    }
+
+    restoreText?.let { text ->
+        AlertDialog(
+            onDismissRequest = { restoreText = null },
+            title = { Text("Restore backup?") },
+            text = { Text("This replaces all current profiles, libraries and history with the backup.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    try {
+                        store.importBackup(text)?.let { manager.repoUrl = it; manager.refreshAvailable() }
+                        toast("Restored")
+                    } catch (e: Exception) {
+                        toast("Invalid backup: ${e.message}")
+                    }
+                    restoreText = null
+                }) { Text("Restore") }
+            },
+            dismissButton = { TextButton(onClick = { restoreText = null }) { Text("Cancel") } },
+        )
     }
 }
 

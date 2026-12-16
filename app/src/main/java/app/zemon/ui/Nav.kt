@@ -8,6 +8,7 @@ sealed interface Screen {
     data class Details(val sourceId: Long, val anime: SAnime) : Screen
     data class Watch(val sourceId: Long, val anime: SAnime, val episodes: List<SEpisode>, val index: Int) : Screen
     data object Settings : Screen
+    data object Downloads : Screen
 }
 
-class Nav(val push: (Screen) -> Unit, val pop: () -> Unit)
+class Nav(val push: (Screen) -> Unit, val pop: () -> Unit, val openTab: (Int) -> Unit = {})

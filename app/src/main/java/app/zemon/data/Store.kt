@@ -1,12 +1,15 @@
 package app.zemon.data
 
 import android.content.Context
+import android.content.SharedPreferences
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.SetSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
 @Serializable
@@ -45,41 +48,183 @@ data class HistoryEntry(
         it.title = animeTitle
         it.thumbnail_url = thumb
     }
-    fun toEpisode(): SEpisode = SEpisode.create().also {
-        it.url = episodeUrl
-        it.name = episodeName
-    }
 }
 
-/** Small local persistence (SharedPreferences + JSON): library, favorites, history, theme. */
-class Store(context: Context) {
+@Serializable
+data class Profile(val id: String, val name: String)
 
-    private val sp = context.getSharedPreferences("zemon_store", Context.MODE_PRIVATE)
-    private val json = Json { ignoreUnknownKeys = true }
+@Serializable
+data class ProfileBackup(
+    val profile: Profile,
+    val library: String? = null,
+    val history: String? = null,
+    val accent: Int = Store.DEFAULT_ACCENT,
+    val amoled: Boolean = false,
+    val homeAll: Boolean = true,
+    val homeSources: String? = null,
+)
+
+@Serializable
+data class BackupFile(
+    val version: Int = 1,
+    val createdAt: Long = System.currentTimeMillis(),
+    val activeProfile: String = DEFAULT_PROFILE,
+    val repoUrl: String? = null,
+    val profiles: List<ProfileBackup>,
+)
+
+const val DEFAULT_PROFILE = "default"
+
+/**
+ * Local persistence (SharedPreferences + JSON). Several local profiles ("accounts"), each with its
+ * own library, favorites, history and look. Everything can be backed up to / restored from a file.
+ */
+class Store(private val context: Context) {
+
+    private val meta = context.getSharedPreferences("zemon_meta", Context.MODE_PRIVATE)
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     private val libSer = ListSerializer(LibraryEntry.serializer())
     private val histSer = ListSerializer(HistoryEntry.serializer())
+    private val profSer = ListSerializer(Profile.serializer())
+    private val idsSer = SetSerializer(Long.serializer())
 
-    private val _library = MutableStateFlow(readList(KEY_LIB, libSer))
+    // The first profile reuses the pre-profiles preference file so nothing is lost.
+    private fun prefsOf(id: String): SharedPreferences =
+        context.getSharedPreferences(if (id == DEFAULT_PROFILE) "zemon_store" else "zemon_store_$id", Context.MODE_PRIVATE)
+
+    private val _profiles = MutableStateFlow(
+        runCatching { meta.getString(KEY_PROFILES, null)?.let { json.decodeFromString(profSer, it) } }.getOrNull()
+            ?.takeIf { it.isNotEmpty() } ?: listOf(Profile(DEFAULT_PROFILE, "Me")),
+    )
+    val profiles: StateFlow<List<Profile>> = _profiles
+
+    private val _activeId = MutableStateFlow(
+        (meta.getString(KEY_ACTIVE, null) ?: DEFAULT_PROFILE).takeIf { id -> _profiles.value.any { it.id == id } }
+            ?: _profiles.value.first().id,
+    )
+    val activeId: StateFlow<String> = _activeId
+
+    private var sp: SharedPreferences = prefsOf(_activeId.value)
+
+    private val _library = MutableStateFlow<List<LibraryEntry>>(emptyList())
     val library: StateFlow<List<LibraryEntry>> = _library
-
-    private val _history = MutableStateFlow(readList(KEY_HIST, histSer))
+    private val _history = MutableStateFlow<List<HistoryEntry>>(emptyList())
     val history: StateFlow<List<HistoryEntry>> = _history
-
-    private val _accent = MutableStateFlow(sp.getInt(KEY_ACCENT, DEFAULT_ACCENT))
+    private val _accent = MutableStateFlow(DEFAULT_ACCENT)
     val accent: StateFlow<Int> = _accent
-
-    private val _amoled = MutableStateFlow(sp.getBoolean(KEY_AMOLED, false))
+    private val _amoled = MutableStateFlow(false)
     val amoled: StateFlow<Boolean> = _amoled
+    private val _homeAll = MutableStateFlow(true)
+    val homeAll: StateFlow<Boolean> = _homeAll
+    private val _homeSources = MutableStateFlow<Set<Long>>(emptySet())
+    val homeSources: StateFlow<Set<Long>> = _homeSources
+
+    init { loadActive() }
 
     private fun <T> readList(key: String, ser: kotlinx.serialization.KSerializer<List<T>>): List<T> =
         runCatching { sp.getString(key, null)?.let { json.decodeFromString(ser, it) } }.getOrNull().orEmpty()
 
-    // ---- theme ----
+    private fun loadActive() {
+        sp = prefsOf(_activeId.value)
+        _library.value = readList(KEY_LIB, libSer)
+        _history.value = readList(KEY_HIST, histSer)
+        _accent.value = sp.getInt(KEY_ACCENT, DEFAULT_ACCENT)
+        _amoled.value = sp.getBoolean(KEY_AMOLED, false)
+        _homeAll.value = sp.getBoolean(KEY_HOME_ALL, true)
+        _homeSources.value = runCatching {
+            sp.getString(KEY_HOME_SOURCES, null)?.let { json.decodeFromString(idsSer, it) }
+        }.getOrNull().orEmpty()
+    }
+
+    // ---------------- profiles ----------------
+    private fun saveProfiles() {
+        meta.edit().putString(KEY_PROFILES, json.encodeToString(profSer, _profiles.value))
+            .putString(KEY_ACTIVE, _activeId.value).apply()
+    }
+
+    fun switchProfile(id: String) {
+        if (_profiles.value.none { it.id == id }) return
+        _activeId.value = id
+        saveProfiles()
+        loadActive()
+    }
+
+    fun addProfile(name: String): Profile {
+        val p = Profile("p" + System.currentTimeMillis().toString(36), name.trim().ifBlank { "Profile" })
+        _profiles.value = _profiles.value + p
+        saveProfiles()
+        return p
+    }
+
+    fun renameProfile(id: String, name: String) {
+        _profiles.value = _profiles.value.map { if (it.id == id) it.copy(name = name.trim().ifBlank { it.name }) else it }
+        saveProfiles()
+    }
+
+    fun deleteProfile(id: String) {
+        if (_profiles.value.size <= 1) return
+        prefsOf(id).edit().clear().apply()
+        _profiles.value = _profiles.value.filterNot { it.id == id }
+        if (_activeId.value == id) {
+            _activeId.value = _profiles.value.first().id
+            saveProfiles()
+            loadActive()
+        } else {
+            saveProfiles()
+        }
+    }
+
+    fun activeProfile(): Profile = _profiles.value.first { it.id == _activeId.value }
+
+    // ---------------- backup / restore ----------------
+    fun exportBackup(repoUrl: String?): String {
+        val list = _profiles.value.map { p ->
+            val s = prefsOf(p.id)
+            ProfileBackup(
+                profile = p,
+                library = s.getString(KEY_LIB, null),
+                history = s.getString(KEY_HIST, null),
+                accent = s.getInt(KEY_ACCENT, DEFAULT_ACCENT),
+                amoled = s.getBoolean(KEY_AMOLED, false),
+                homeAll = s.getBoolean(KEY_HOME_ALL, true),
+                homeSources = s.getString(KEY_HOME_SOURCES, null),
+            )
+        }
+        return json.encodeToString(BackupFile.serializer(), BackupFile(activeProfile = _activeId.value, repoUrl = repoUrl, profiles = list))
+    }
+
+    /** Replaces every profile with the content of the backup. Returns the saved repo url, if any. */
+    fun importBackup(text: String): String? {
+        val b = json.decodeFromString(BackupFile.serializer(), text)
+        require(b.profiles.isNotEmpty()) { "Backup has no profiles" }
+        _profiles.value.forEach { prefsOf(it.id).edit().clear().apply() }
+        b.profiles.forEach { pb ->
+            prefsOf(pb.profile.id).edit()
+                .putString(KEY_LIB, pb.library).putString(KEY_HIST, pb.history)
+                .putInt(KEY_ACCENT, pb.accent).putBoolean(KEY_AMOLED, pb.amoled)
+                .putBoolean(KEY_HOME_ALL, pb.homeAll).putString(KEY_HOME_SOURCES, pb.homeSources)
+                .apply()
+        }
+        _profiles.value = b.profiles.map { it.profile }
+        _activeId.value = b.activeProfile.takeIf { id -> b.profiles.any { it.profile.id == id } } ?: b.profiles.first().profile.id
+        saveProfiles()
+        loadActive()
+        return b.repoUrl
+    }
+
+    // ---------------- theme ----------------
     fun setAccent(argb: Int) { _accent.value = argb; sp.edit().putInt(KEY_ACCENT, argb).apply() }
     fun setAmoled(v: Boolean) { _amoled.value = v; sp.edit().putBoolean(KEY_AMOLED, v).apply() }
 
-    // ---- library ----
+    // ---------------- home sources filter ----------------
+    fun setHomeAll(v: Boolean) { _homeAll.value = v; sp.edit().putBoolean(KEY_HOME_ALL, v).apply() }
+    fun setHomeSources(ids: Set<Long>) {
+        _homeSources.value = ids
+        sp.edit().putString(KEY_HOME_SOURCES, json.encodeToString(idsSer, ids)).apply()
+    }
+
+    // ---------------- library ----------------
     fun entry(sourceId: Long, url: String) = _library.value.firstOrNull { it.sourceId == sourceId && it.url == url }
 
     private fun saveLib(list: List<LibraryEntry>) {
@@ -98,7 +243,9 @@ class Store(context: Context) {
     fun toggleLibrary(sourceId: Long, anime: SAnime) = update(sourceId, anime) { it.copy(inLibrary = !it.inLibrary) }
     fun toggleFavorite(sourceId: Long, anime: SAnime) = update(sourceId, anime) { it.copy(favorite = !it.favorite) }
 
-    // ---- history ----
+    fun removeFromLibrary(e: LibraryEntry) = update(e.sourceId, e.toAnime()) { it.copy(inLibrary = false, favorite = false) }
+
+    // ---------------- history ----------------
     private fun saveHist(list: List<HistoryEntry>) {
         _history.value = list
         sp.edit().putString(KEY_HIST, json.encodeToString(histSer, list)).apply()
@@ -129,10 +276,14 @@ class Store(context: Context) {
             .sortedByDescending { it.updatedAt }
 
     companion object {
+        private const val KEY_PROFILES = "profiles"
+        private const val KEY_ACTIVE = "active"
         private const val KEY_LIB = "library"
         private const val KEY_HIST = "history"
         private const val KEY_ACCENT = "accent"
         private const val KEY_AMOLED = "amoled"
+        private const val KEY_HOME_ALL = "home_all"
+        private const val KEY_HOME_SOURCES = "home_sources"
         const val DEFAULT_ACCENT = 0xFF8B5CF6.toInt()
     }
 }

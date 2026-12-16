@@ -5,6 +5,7 @@ import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import app.zemon.data.DownloadManager
 import app.zemon.data.Store
 import app.zemon.ext.ExtensionManager
 import eu.kanade.tachiyomi.network.JavaScriptEngine
@@ -22,6 +23,7 @@ class ZemonApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        installCrashReporter()
 
         // Same registrations Aniyomi does in AppModule/PreferenceModule: extensions
         // resolve these through Injekt (Application, NetworkHelper, Json, ...).
@@ -37,9 +39,27 @@ class ZemonApp : Application(), SingletonImageLoader.Factory {
             }
         }
         Injekt.addSingleton(Store(this))
+        Injekt.addSingleton(DownloadManager(this))
         Injekt.addSingleton(ExtensionManager(this))
 
         Injekt.get<ExtensionManager>().init()
+    }
+
+    /** Writes the stack trace of an uncaught crash to a file; MainActivity shows it on the next launch. */
+    private fun installCrashReporter() {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            runCatching {
+                val text = buildString {
+                    append("Time: ").append(java.util.Date()).append('\n')
+                    append("Thread: ").append(thread.name).append('\n')
+                    append("Device: ").append(android.os.Build.MODEL).append(" / Android ").append(android.os.Build.VERSION.SDK_INT).append("\n\n")
+                    append(android.util.Log.getStackTraceString(error))
+                }
+                java.io.File(filesDir, CRASH_FILE).writeText(text)
+            }
+            previous?.uncaughtException(thread, error)
+        }
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader {
@@ -47,5 +67,9 @@ class ZemonApp : Application(), SingletonImageLoader.Factory {
         return ImageLoader.Builder(context)
             .components { add(OkHttpNetworkFetcherFactory(callFactory = { network.client })) }
             .build()
+    }
+
+    companion object {
+        const val CRASH_FILE = "last_crash.txt"
     }
 }

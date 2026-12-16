@@ -1,7 +1,8 @@
 package app.zemon.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
@@ -36,6 +38,7 @@ import coil3.network.httpHeaders
 import coil3.request.ImageRequest
 
 /** Poster card: image, bottom gradient with title, optional progress and badge. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PosterCard(
     title: String,
@@ -45,6 +48,7 @@ fun PosterCard(
     subtitle: String? = null,
     progress: Float? = null,
     badge: String? = null,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -53,7 +57,7 @@ fun PosterCard(
             .aspectRatio(2f / 3f)
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(onClick = onClick),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         AsyncImage(
             model = ImageRequest.Builder(ctx).data(thumb).apply { headers?.let { httpHeaders(it) } }.build(),
@@ -129,3 +133,27 @@ fun <T> PosterRow(
 @Composable
 fun rememberHeaders(source: eu.kanade.tachiyomi.animesource.AnimeSource?): NetworkHeaders? =
     remember(source) { source?.imageHeaders() }
+
+@Composable
+fun Avatar(name: String, size: androidx.compose.ui.unit.Dp = 32.dp, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(size)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .background(MaterialTheme.colorScheme.primary),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            name.trim().take(1).uppercase().ifBlank { "?" },
+            color = MaterialTheme.colorScheme.onPrimary,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+fun formatBytes(b: Long): String = when {
+    b >= 1L shl 30 -> "%.2f GB".format(b / (1L shl 30).toDouble())
+    b >= 1L shl 20 -> "%.1f MB".format(b / (1L shl 20).toDouble())
+    b >= 1L shl 10 -> "%d KB".format(b shr 10)
+    else -> "$b B"
+}
