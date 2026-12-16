@@ -62,6 +62,24 @@ import eu.kanade.tachiyomi.animesource.model.SEpisode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/**
+ * Extensions return a *new* SAnime from getAnimeDetails that usually has no url/title set
+ * (the app is expected to merge it into the existing entry, like Aniyomi's copyFrom).
+ */
+private fun mergeAnime(base: SAnime, remote: SAnime): SAnime {
+    fun <T> safe(f: () -> T): T? = runCatching(f).getOrNull()
+    return base.copy().also { m ->
+        safe { remote.title }?.takeIf { it.isNotBlank() }?.let { m.title = it }
+        safe { remote.thumbnail_url }?.takeIf { it.isNotBlank() }?.let { m.thumbnail_url = it }
+        safe { remote.background_url }?.takeIf { it.isNotBlank() }?.let { m.background_url = it }
+        safe { remote.author }?.takeIf { it.isNotBlank() }?.let { m.author = it }
+        safe { remote.artist }?.takeIf { it.isNotBlank() }?.let { m.artist = it }
+        safe { remote.description }?.takeIf { it.isNotBlank() }?.let { m.description = it }
+        safe { remote.genre }?.takeIf { it.isNotBlank() }?.let { m.genre = it }
+        safe { remote.status }?.takeIf { it != 0 }?.let { m.status = it }
+    }
+}
+
 /** Episodes in playback order (oldest first). Extensions usually return newest first. */
 private fun playbackOrder(eps: List<SEpisode>): List<SEpisode> {
     if (eps.size < 2) return eps
@@ -93,8 +111,7 @@ fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initi
             val update = withContext(Dispatchers.IO) {
                 source.getAnimeEpisodeUpdate(initial, emptyList(), fetchDetails = true, fetchEpisodes = true)
             }
-            if (update.anime.title.isBlank()) update.anime.title = initial.title
-            anime = update.anime
+            anime = mergeAnime(initial, update.anime)
             ordered = playbackOrder(update.episodes)
         } catch (e: Throwable) {
             error = e.readable()
