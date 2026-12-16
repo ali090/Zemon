@@ -4,73 +4,83 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import app.zemon.data.Store
 import app.zemon.ext.ExtensionManager
 import app.zemon.ui.BrowseTab
 import app.zemon.ui.DetailsScreen
 import app.zemon.ui.ExtensionsTab
+import app.zemon.ui.HomeTab
+import app.zemon.ui.LibraryTab
+import app.zemon.ui.Nav
 import app.zemon.ui.Screen
+import app.zemon.ui.SettingsScreen
 import app.zemon.ui.SourceScreen
 import app.zemon.ui.WatchScreen
+import app.zemon.ui.ZemonTheme
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         val manager = Injekt.get<ExtensionManager>()
+        val store = Injekt.get<Store>()
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
+            val accent by store.accent.collectAsState()
+            val amoled by store.amoled.collectAsState()
+            ZemonTheme(accent, amoled) {
                 var tab by remember { mutableIntStateOf(0) }
                 var stack by remember { mutableStateOf(listOf<Screen>()) }
                 val top = stack.lastOrNull()
                 BackHandler(enabled = stack.isNotEmpty()) { stack = stack.dropLast(1) }
+                val nav = Nav(push = { stack = stack + it }, pop = { stack = stack.dropLast(1) })
 
-                fun push(s: Screen) { stack = stack + s }
-                fun pop() { stack = stack.dropLast(1) }
-
-                when (top) {
-                    null -> Scaffold(
-                        bottomBar = {
-                            NavigationBar {
-                                NavigationBarItem(
-                                    selected = tab == 0, onClick = { tab = 0 },
-                                    icon = { Icon(Icons.Default.Explore, null) }, label = { Text("Browse") },
-                                )
-                                NavigationBarItem(
-                                    selected = tab == 1, onClick = { tab = 1 },
-                                    icon = { Icon(Icons.Default.Extension, null) }, label = { Text("Extensions") },
-                                )
+                androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
+                    when (top) {
+                        null -> Scaffold(
+                            containerColor = androidx.compose.material3.MaterialTheme.colorScheme.background,
+                            bottomBar = {
+                                NavigationBar {
+                                    NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Home") })
+                                    NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.Explore, null) }, label = { Text("Browse") })
+                                    NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.VideoLibrary, null) }, label = { Text("Library") })
+                                    NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.Extension, null) }, label = { Text("Extensions") })
+                                }
+                            },
+                        ) { pad ->
+                            val m = Modifier.padding(pad)
+                            when (tab) {
+                                0 -> HomeTab(manager, store, m, nav)
+                                1 -> BrowseTab(manager, m, nav)
+                                2 -> LibraryTab(manager, store, m, nav)
+                                else -> ExtensionsTab(manager, m)
                             }
-                        },
-                    ) { pad ->
-                        if (tab == 0) {
-                            BrowseTab(manager, Modifier.padding(pad)) { push(Screen.Source(it)) }
-                        } else {
-                            ExtensionsTab(manager, Modifier.padding(pad))
                         }
+                        is Screen.Source -> SourceScreen(manager, top.sourceId, top.query, nav)
+                        is Screen.Details -> DetailsScreen(manager, store, top.sourceId, top.anime, nav)
+                        is Screen.Watch -> WatchScreen(manager, store, top.sourceId, top.anime, top.episodes, top.index, nav)
+                        Screen.Settings -> SettingsScreen(store, nav)
                     }
-                    is Screen.Source -> SourceScreen(manager, top.sourceId, ::pop) { push(Screen.Details(top.sourceId, it)) }
-                    is Screen.Details -> DetailsScreen(manager, top.sourceId, top.anime, ::pop) {
-                        push(Screen.Watch(top.sourceId, top.anime, it))
-                    }
-                    is Screen.Watch -> WatchScreen(manager, top.sourceId, top.episode, ::pop)
                 }
             }
         }

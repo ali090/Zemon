@@ -1,16 +1,32 @@
 package app.zemon.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,10 +36,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import app.zemon.data.Store
 import app.zemon.ext.ExtensionManager
 import coil3.compose.AsyncImage
 import coil3.network.httpHeaders
@@ -33,71 +54,162 @@ import eu.kanade.tachiyomi.animesource.model.SEpisode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** Episodes in playback order (oldest first). Extensions usually return newest first. */
+private fun playbackOrder(eps: List<SEpisode>): List<SEpisode> {
+    if (eps.size < 2) return eps
+    val first = eps.first().episode_number
+    val last = eps.last().episode_number
+    return if (first > last || (first == last)) eps.reversed() else eps
+}
+
 @Composable
-fun DetailsScreen(
-    manager: ExtensionManager,
-    sourceId: Long,
-    initial: SAnime,
-    onBack: () -> Unit,
-    onWatch: (SEpisode) -> Unit,
-) {
+fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initial: SAnime, nav: Nav) {
     val installed by manager.installed.collectAsState()
+    val library by store.library.collectAsState()
+    val history by store.history.collectAsState()
     val source = installed.flatMap { it.sources }.firstOrNull { it.id == sourceId }
+
     var anime by remember { mutableStateOf(initial) }
-    var episodes by remember { mutableStateOf<List<SEpisode>?>(null) }
+    var ordered by remember { mutableStateOf<List<SEpisode>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var descending by remember { mutableStateOf(true) }
+    var expandDesc by remember { mutableStateOf(false) }
 
     LaunchedEffect(source) {
         if (source == null) return@LaunchedEffect
         try {
-            // Same call Aniyomi's UpdateAnimeFromRemote makes.
+            // The same call Aniyomi's UpdateAnimeFromRemote makes.
             val update = withContext(Dispatchers.IO) {
                 source.getAnimeEpisodeUpdate(initial, emptyList(), fetchDetails = true, fetchEpisodes = true)
             }
+            if (update.anime.title.isBlank()) update.anime.title = initial.title
             anime = update.anime
-            episodes = update.episodes
+            ordered = playbackOrder(update.episodes)
         } catch (e: Throwable) {
             error = e.readable()
         }
     }
 
+    val entry = library.firstOrNull { it.sourceId == sourceId && it.url == anime.url }
+    val watched = history.filter { it.sourceId == sourceId && it.animeUrl == anime.url }.associateBy { it.episodeUrl }
+    val last = watched.values.maxByOrNull { it.updatedAt }
+
     Column(Modifier.fillMaxSize()) {
-        Bar(anime.title, onBack)
-        val eps = episodes
+        Bar(anime.title, nav.pop)
+        val eps = ordered
         when {
             error != null -> ErrorText(error!!)
             eps == null -> Loading()
-            else -> LazyColumn(Modifier.fillMaxSize()) {
-                item {
-                    Row(Modifier.padding(12.dp)) {
-                        val ctx = LocalContext.current
-                        val headers = remember(source) { source?.imageHeaders() }
-                        AsyncImage(
-                            model = ImageRequest.Builder(ctx).data(anime.thumbnail_url)
-                                .apply { headers?.let { httpHeaders(it) } }.build(),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(width = 110.dp, height = 165.dp),
-                        )
-                        Column(Modifier.padding(start = 12.dp)) {
-                            Text(anime.title, style = MaterialTheme.typography.titleMedium)
-                            anime.genre?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                            anime.description?.let {
-                                Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 8)
+            else -> {
+                val resumeIndex = remember(eps, last) {
+                    if (last == null) 0 else {
+                        val i = eps.indexOfFirst { it.url == last.episodeUrl }
+                        if (i < 0) 0 else if (last.finished && i + 1 < eps.size) i + 1 else i
+                    }
+                }
+                val shown = if (descending) eps.asReversed() else eps
+                LazyColumn(Modifier.fillMaxSize()) {
+                    item {
+                        Row(Modifier.padding(16.dp)) {
+                            val ctx = LocalContext.current
+                            val headers = rememberHeaders(source)
+                            AsyncImage(
+                                model = ImageRequest.Builder(ctx).data(anime.thumbnail_url)
+                                    .apply { headers?.let { httpHeaders(it) } }.build(),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.width(120.dp).height(180.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
+                            )
+                            Column(Modifier.padding(start = 14.dp)) {
+                                Text(anime.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                anime.author?.takeIf { it.isNotBlank() }?.let {
+                                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                anime.genre?.takeIf { it.isNotBlank() }?.let {
+                                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp))
+                                }
+                                Row(Modifier.padding(top = 8.dp)) {
+                                    IconButton(onClick = { store.toggleFavorite(sourceId, anime) }) {
+                                        Icon(
+                                            if (entry?.favorite == true) Icons.Default.Favorite else Icons.Default.FavoriteBorder, null,
+                                            tint = if (entry?.favorite == true) MaterialTheme.colorScheme.primary else LocalContentColorFallback(),
+                                        )
+                                    }
+                                    IconButton(onClick = { store.toggleLibrary(sourceId, anime) }) {
+                                        Icon(
+                                            if (entry?.inLibrary == true) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, null,
+                                            tint = if (entry?.inLibrary == true) MaterialTheme.colorScheme.primary else LocalContentColorFallback(),
+                                        )
+                                    }
+                                }
                             }
                         }
+                        anime.description?.takeIf { it.isNotBlank() }?.let {
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = if (expandDesc) Int.MAX_VALUE else 4,
+                                modifier = Modifier.padding(horizontal = 16.dp).clickable { expandDesc = !expandDesc },
+                            )
+                        }
+                        if (eps.isNotEmpty()) {
+                            Button(
+                                onClick = { nav.push(Screen.Watch(sourceId, anime, eps, resumeIndex)) },
+                                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            ) {
+                                Icon(Icons.Default.PlayArrow, null)
+                                Text(
+                                    if (last == null) "Start watching" else "Resume · ${eps[resumeIndex].name}",
+                                    maxLines = 1, modifier = Modifier.padding(start = 6.dp),
+                                )
+                            }
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("${eps.size} episodes", style = MaterialTheme.typography.titleSmall)
+                            IconButton(onClick = { descending = !descending }) { Icon(Icons.Default.SwapVert, null) }
+                        }
+                        HorizontalDivider()
                     }
-                    HorizontalDivider()
-                    Text("${eps.size} episodes", modifier = Modifier.padding(12.dp))
-                }
-                items(eps) { ep ->
-                    ListItem(
-                        headlineContent = { Text(ep.name) },
-                        supportingContent = if (ep.scanlator != null) { { Text(ep.scanlator!!) } } else null,
-                        modifier = Modifier.fillMaxWidth().clickable { onWatch(ep) },
-                    )
+                    itemsIndexed(shown, key = { i, ep -> ep.url + i }) { _, ep ->
+                        val h = watched[ep.url]
+                        val dim = h?.finished == true
+                        ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            headlineContent = {
+                                Text(
+                                    ep.name,
+                                    color = if (dim) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                )
+                            },
+                            supportingContent = {
+                                Column {
+                                    ep.scanlator?.takeIf { it.isNotBlank() }?.let { Text(it) }
+                                    if (h != null && !h.finished) {
+                                        LinearProgressIndicator(
+                                            progress = { h.fraction },
+                                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                        )
+                                    }
+                                }
+                            },
+                            trailingContent = {
+                                if (dim) Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                            },
+                            modifier = Modifier.clickable {
+                                nav.push(Screen.Watch(sourceId, anime, eps, eps.indexOf(ep).coerceAtLeast(0)))
+                            },
+                        )
+                    }
                 }
             }
         }
     }
 }
+
+@Composable
+private fun LocalContentColorFallback(): Color = androidx.compose.material3.LocalContentColor.current

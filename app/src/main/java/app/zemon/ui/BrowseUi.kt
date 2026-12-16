@@ -16,73 +16,134 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.height
-import androidx.compose.material3.Card
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import app.zemon.ext.ExtensionManager
-import coil3.compose.AsyncImage
-import coil3.network.httpHeaders
-import coil3.request.ImageRequest
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
+/** Browse tab: global search across every installed source + the source list. */
 @Composable
-fun BrowseTab(manager: ExtensionManager, modifier: Modifier, onOpen: (Long) -> Unit) {
+fun BrowseTab(manager: ExtensionManager, modifier: Modifier, nav: Nav) {
     val installed by manager.installed.collectAsState()
     val sources = installed.flatMap { ext -> ext.sources.map { ext to it } }
-    if (sources.isEmpty()) {
-        ErrorText("No sources yet. Install an extension from the Extensions tab.", modifier)
-        return
-    }
-    LazyColumn(modifier.fillMaxSize()) {
-        items(sources, key = { (_, s) -> s.id }) { (ext, s) ->
-            ListItem(
-                headlineContent = { Text(s.name) },
-                supportingContent = { Text("${s.lang}  •  ${ext.name} ${ext.versionName}") },
-                modifier = Modifier.clickable { onOpen(s.id) },
-            )
+    var text by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf("") }
+
+    Column(modifier.fillMaxSize()) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it; if (it.isBlank()) query = "" },
+            placeholder = { Text("Search all sources") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { query = text.trim() }),
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+        )
+        if (query.isNotBlank()) {
+            GlobalSearch(sources.map { it.second }, query, nav)
+        } else if (sources.isEmpty()) {
+            ErrorText("No sources yet. Install an extension from the Extensions tab.")
+        } else {
+            LazyColumn(Modifier.fillMaxSize()) {
+                items(sources, key = { (_, s) -> "b" + s.id }) { (ext, s) ->
+                    ListItem(
+                        headlineContent = { Text(s.name) },
+                        supportingContent = { Text("${s.lang}  •  ${ext.name} ${ext.versionName}") },
+                        modifier = Modifier.clickable { nav.push(Screen.Source(s.id)) },
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
-fun SourceScreen(manager: ExtensionManager, sourceId: Long, onBack: () -> Unit, onOpen: (SAnime) -> Unit) {
+private fun GlobalSearch(sources: List<AnimeSource>, query: String, nav: Nav) {
+    val results = remember(query, sources.size) { mutableStateMapOf<Long, List<SAnime>>() }
+    val errors = remember(query, sources.size) { mutableStateMapOf<Long, String>() }
+
+    LaunchedEffect(query, sources.size) {
+        val gate = Semaphore(4)
+        coroutineScope {
+            sources.map { s ->
+                async {
+                    gate.withPermit {
+                        try {
+                            results[s.id] = withContext(Dispatchers.IO) {
+                                s.getSearchAnime(1, query, AnimeFilterList()).animes.take(24)
+                            }
+                        } catch (e: Throwable) {
+                            errors[s.id] = e.readable()
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+    }
+
+    val done = results.size + errors.size
+    LazyColumn(Modifier.fillMaxSize()) {
+        item {
+            Text(
+                if (done < sources.size) "Searching… $done/${sources.size}" else "Done · ${results.values.count { it.isNotEmpty() }} sources with results",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
+        items(sources.filter { results[it.id].orEmpty().isNotEmpty() }, key = { "r" + it.id }) { s ->
+            Row(Modifier.fillMaxWidth().clickable { nav.push(Screen.Source(s.id, query)) }) {
+                SectionTitle("${s.name}  ·  ${s.lang}")
+            }
+            val headers = rememberHeaders(s)
+            PosterRow(results[s.id].orEmpty(), key = { it.url }) { a ->
+                PosterCard(
+                    title = a.title, thumb = a.thumbnail_url, headers = headers,
+                    onClick = { nav.push(Screen.Details(s.id, a)) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SourceScreen(manager: ExtensionManager, sourceId: Long, initialQuery: String, nav: Nav) {
     val installed by manager.installed.collectAsState()
     val source: AnimeSource? = installed.flatMap { it.sources }.firstOrNull { it.id == sourceId }
     if (source == null) {
-        Column { Bar("Source", onBack); ErrorText("Source not found") }
+        Column { Bar("Source", nav.pop); ErrorText("Source not found") }
         return
     }
 
-    val scope = rememberCoroutineScope()
     val items = remember { mutableStateListOf<SAnime>() }
     var page by remember { mutableStateOf(1) }
     var hasNext by remember { mutableStateOf(true) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var latest by remember { mutableStateOf(false) }
-    var queryText by remember { mutableStateOf("") }
-    var query by remember { mutableStateOf("") }
+    var queryText by remember { mutableStateOf(initialQuery) }
+    var query by remember { mutableStateOf(initialQuery) }
 
     suspend fun loadPage() {
         if (loading) return
@@ -112,7 +173,7 @@ fun SourceScreen(manager: ExtensionManager, sourceId: Long, onBack: () -> Unit, 
     }
 
     Column(Modifier.fillMaxSize()) {
-        Bar(source.name, onBack)
+        Bar(source.name, nav.pop)
         OutlinedTextField(
             value = queryText,
             onValueChange = { queryText = it },
@@ -123,38 +184,34 @@ fun SourceScreen(manager: ExtensionManager, sourceId: Long, onBack: () -> Unit, 
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
         )
         Row(Modifier.padding(horizontal = 12.dp)) {
-            FilterChip(selected = !latest, onClick = { latest = false; query = ""; queryText = "" }, label = { Text("Popular") })
+            FilterChip(selected = !latest && query.isBlank(), onClick = { latest = false; query = ""; queryText = "" }, label = { Text("Popular") })
             if (source.supportsLatest) {
                 FilterChip(
-                    selected = latest, onClick = { latest = true; query = ""; queryText = "" },
+                    selected = latest && query.isBlank(), onClick = { latest = true; query = ""; queryText = "" },
                     label = { Text("Latest") }, modifier = Modifier.padding(start = 8.dp),
                 )
             }
         }
-        error?.let { Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp)) }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp)) }
         if (items.isEmpty() && loading) {
             Loading()
         } else {
-            val ctx = LocalContext.current
-            val headers = remember(source) { source.imageHeaders() }
+            val headers = rememberHeaders(source)
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(110.dp),
-                contentPadding = PaddingValues(8.dp),
+                contentPadding = PaddingValues(12.dp),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 itemsIndexed(items) { index, anime ->
                     if (index >= items.size - 4 && hasNext && !loading && error == null) {
                         LaunchedEffect(page) { loadPage() }
                     }
-                    Card(Modifier.padding(4.dp).clickable { onOpen(anime) }) {
-                        AsyncImage(
-                            model = ImageRequest.Builder(ctx).data(anime.thumbnail_url).httpHeaders(headers).build(),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f),
-                        )
-                        Text(anime.title, maxLines = 2, modifier = Modifier.padding(6.dp).height(40.dp))
-                    }
+                    PosterCard(
+                        title = anime.title, thumb = anime.thumbnail_url, headers = headers,
+                        onClick = { nav.push(Screen.Details(sourceId, anime)) },
+                    )
                 }
             }
         }

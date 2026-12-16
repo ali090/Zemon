@@ -4,7 +4,10 @@ import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 
 sealed interface Screen {
-    data class Source(val sourceId: Long) : Screen
+    data class Source(val sourceId: Long, val query: String = "") : Screen
     data class Details(val sourceId: Long, val anime: SAnime) : Screen
-    data class Watch(val sourceId: Long, val anime: SAnime, val episode: SEpisode) : Screen
+    data class Watch(val sourceId: Long, val anime: SAnime, val episodes: List<SEpisode>, val index: Int) : Screen
+    data object Settings : Screen
 }
+
+class Nav(val push: (Screen) -> Unit, val pop: () -> Unit)
