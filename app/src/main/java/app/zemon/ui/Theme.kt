@@ -18,7 +18,7 @@ val AccentPresets = listOf(
 )
 
 @Composable
-fun ZemonTheme(accent: Int, amoled: Boolean, content: @Composable () -> Unit) {
+fun ZemonTheme(accent: Int, amoled: Boolean, lang: String, content: @Composable () -> Unit) {
     val primary = Color(accent)
     val onPrimary = if (primary.luminance() > 0.5f) Color.Black else Color.White
     val bg = if (amoled) Color.Black else Color(0xFF0E0E13)
@@ -44,5 +44,11 @@ fun ZemonTheme(accent: Int, amoled: Boolean, content: @Composable () -> Unit) {
         surfaceContainerHighest = surfaceHigh,
         outlineVariant = Color(0x22FFFFFF),
     )
-    MaterialTheme(colorScheme = scheme, content = content)
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalLang provides lang,
+        androidx.compose.ui.platform.LocalLayoutDirection provides
+            if (lang == "ar") androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr,
+    ) {
+        MaterialTheme(colorScheme = scheme, content = content)
+    }
 }

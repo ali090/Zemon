@@ -33,7 +33,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -81,6 +80,7 @@ fun SettingsScreen(manager: ExtensionManager, store: Store, nav: Nav) {
     val ctx = LocalContext.current
     val accent by store.accent.collectAsState()
     val amoled by store.amoled.collectAsState()
+    val lang by store.lang.collectAsState()
     val profiles by store.profiles.collectAsState()
     val activeId by store.activeId.collectAsState()
     val installed by manager.installed.collectAsState()
@@ -95,7 +95,7 @@ fun SettingsScreen(manager: ExtensionManager, store: Store, nav: Nav) {
     var nameText by remember { mutableStateOf("") }
     var restoreText by remember { mutableStateOf<String?>(null) }
 
-    fun toast(m: String) = Toast.makeText(ctx, m, Toast.LENGTH_LONG).show()
+    fun toast(m: String) = Toast.makeText(ctx, Tr.t(lang, m), Toast.LENGTH_LONG).show()
 
     val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
@@ -150,6 +150,13 @@ fun SettingsScreen(manager: ExtensionManager, store: Store, nav: Nav) {
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 6.dp),
                 )
+            }
+
+            Section("Language") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.FilterChip(selected = lang == "ar", onClick = { store.setLang("ar") }, label = { androidx.compose.material3.Text("العربية") })
+                    androidx.compose.material3.FilterChip(selected = lang == "en", onClick = { store.setLang("en") }, label = { androidx.compose.material3.Text("English") })
+                }
             }
 
             Section("Appearance") {
@@ -235,9 +242,10 @@ fun SettingsScreen(manager: ExtensionManager, store: Store, nav: Nav) {
             }
 
             Section("Data") {
+                OutlinedButton(onClick = { nav.push(Screen.ErrorLog) }) { Text("Source error log") }
                 OutlinedButton(onClick = { store.clearHistory(); toast("History cleared") }) { Text("Clear watch history (this profile)") }
                 Text(
-                    "Zemon 0.3 · runs Aniyomi extensions",
+                    "Zemon 0.4 · runs Aniyomi extensions",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 12.dp),
                 )

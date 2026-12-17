@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.Zemon.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/ic_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_foreground</item>
+        <item name="postSplashScreenTheme">@android:style/Theme.Material.NoActionBar</item>
+    </style>
+</resources>

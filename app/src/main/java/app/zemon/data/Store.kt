@@ -120,6 +120,10 @@ class Store(private val context: Context) {
     private val _homeSources = MutableStateFlow<Set<Long>>(emptySet())
     val homeSources: StateFlow<Set<Long>> = _homeSources
 
+    private val _lang = MutableStateFlow(meta.getString("lang", "ar") ?: "ar")
+    val lang: StateFlow<String> = _lang
+    fun setLang(l: String) { _lang.value = l; meta.edit().putString("lang", l).apply() }
+
     init { loadActive() }
 
     private fun <T> readList(key: String, ser: kotlinx.serialization.KSerializer<List<T>>): List<T> =

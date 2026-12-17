@@ -28,7 +28,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -101,10 +100,11 @@ fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initi
     var anime by remember { mutableStateOf(initial) }
     var ordered by remember { mutableStateOf<List<SEpisode>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var reload by remember { mutableStateOf(0) }
     var descending by remember { mutableStateOf(true) }
     var expandDesc by remember { mutableStateOf(false) }
 
-    LaunchedEffect(source) {
+    LaunchedEffect(source, reload) {
         if (source == null) return@LaunchedEffect
         try {
             // The same call Aniyomi's UpdateAnimeFromRemote makes.
@@ -114,6 +114,8 @@ fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initi
             anime = mergeAnime(initial, update.anime)
             ordered = playbackOrder(update.episodes)
         } catch (e: Throwable) {
+            e.rethrowIfCancelled()
+            app.zemon.data.logError(source.name, "details", e)
             error = e.readable()
         }
     }
@@ -126,7 +128,7 @@ fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initi
         Bar(anime.title, nav.pop)
         val eps = ordered
         when {
-            error != null -> ErrorText(error!!)
+            error != null -> ErrorWithActions(error!!, source, nav) { error = null; reload++ }
             eps == null -> Loading()
             else -> {
                 val resumeIndex = remember(eps, last) {

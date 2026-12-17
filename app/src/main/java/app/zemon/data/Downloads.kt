@@ -82,6 +82,16 @@ class DownloadManager(private val context: Context) {
     private val _progress = MutableStateFlow<Map<String, Float>>(emptyMap())
     val progress: StateFlow<Map<String, Float>> = _progress
 
+    private fun startService() {
+        try {
+            androidx.core.content.ContextCompat.startForegroundService(
+                context, android.content.Intent(context, app.zemon.DownloadService::class.java),
+            )
+        } catch (e: Throwable) {
+            Log.w("Downloads", "could not start service", e)
+        }
+    }
+
     private fun persist() = sp.edit().putString("list", json.encodeToString(ser, _entries.value)).apply()
 
     private fun idOf(sourceId: Long, episodeUrl: String) = "$sourceId|$episodeUrl"
@@ -104,11 +114,13 @@ class DownloadManager(private val context: Context) {
         _entries.update { l -> l.filterNot { it.id == id } + entry }
         persist()
         start(source, episode, id)
+        startService()
     }
 
     fun retry(source: AnimeSource, entry: DownloadEntry) {
         mutate(entry.id) { it.copy(status = DlStatus.QUEUED, error = null) }
         start(source, entry.toEpisode(), entry.id)
+        startService()
     }
 
     private fun start(source: AnimeSource, episode: SEpisode, id: String) {
@@ -126,6 +138,7 @@ class DownloadManager(private val context: Context) {
                     throw e
                 } catch (e: Throwable) {
                     Log.e("Downloads", "download failed", e)
+                    logError(source.name, "download", e)
                     mutate(id) { it.copy(status = DlStatus.FAILED, error = e.message ?: e.javaClass.simpleName) }
                 } finally {
                     _progress.update { it - id }

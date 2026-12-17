@@ -6,6 +6,7 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import app.zemon.data.DownloadManager
+import app.zemon.data.ErrorLog
 import app.zemon.data.Store
 import app.zemon.ext.ExtensionManager
 import eu.kanade.tachiyomi.network.JavaScriptEngine
@@ -38,6 +39,7 @@ class ZemonApp : Application(), SingletonImageLoader.Factory {
                 explicitNulls = false
             }
         }
+        Injekt.addSingleton(ErrorLog(this))
         Injekt.addSingleton(Store(this))
         Injekt.addSingleton(DownloadManager(this))
         Injekt.addSingleton(ExtensionManager(this))

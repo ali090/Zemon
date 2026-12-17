@@ -18,7 +18,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import app.zemon.ui.Text
+import app.zemon.ui.ErrorLogScreen
+import app.zemon.ui.WebViewScreen
+import app.zemon.ui.PlayerState
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -45,14 +49,18 @@ import uy.kohesive.injekt.api.get
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        requestNotificationPermission()
+        PlayerState.enterPip = { enterPip() }
         val manager = Injekt.get<ExtensionManager>()
         val store = Injekt.get<Store>()
         setContent {
             val accent by store.accent.collectAsState()
             val amoled by store.amoled.collectAsState()
-            ZemonTheme(accent, amoled) {
+            val lang by store.lang.collectAsState()
+            ZemonTheme(accent, amoled, lang) {
                 var tab by remember { mutableIntStateOf(0) }
                 var stack by remember { mutableStateOf(listOf<Screen>()) }
                 val top = stack.lastOrNull()
@@ -90,10 +98,39 @@ class MainActivity : ComponentActivity() {
                         is Screen.Watch -> WatchScreen(manager, store, top.sourceId, top.anime, top.episodes, top.index, nav)
                         Screen.Settings -> SettingsScreen(manager, store, nav)
                         Screen.Downloads -> DownloadsScreen(manager, nav)
+                        Screen.ErrorLog -> ErrorLogScreen(nav)
+                        is Screen.Web -> WebViewScreen(top.url, nav)
                     }
                 }
             }
         }
+    }
+
+    private fun requestNotificationPermission() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
+        }
+    }
+
+    private fun enterPip() {
+        if (android.os.Build.VERSION.SDK_INT < 26 || !PlayerState.active) return
+        runCatching {
+            enterPictureInPictureMode(
+                android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(16, 9)).build(),
+            )
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        enterPip()
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        PlayerState.inPip = isInPictureInPictureMode
     }
 
     @androidx.compose.runtime.Composable

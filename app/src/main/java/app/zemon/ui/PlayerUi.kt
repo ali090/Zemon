@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.Pause
@@ -43,7 +44,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -151,6 +151,14 @@ fun WatchScreen(
         }
     }
 
+    DisposableEffect(Unit) {
+        PlayerState.active = true
+        onDispose { PlayerState.active = false; PlayerState.inPip = false }
+    }
+
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr,
+    ) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (source == null || episodes.isEmpty()) {
             ErrorText("Source or episodes not available")
@@ -169,6 +177,7 @@ fun WatchScreen(
                 )
             }
         }
+    }
     }
 }
 
@@ -226,6 +235,7 @@ private fun EpisodePlayer(
             }
         } catch (e: Throwable) {
             if (e is kotlinx.coroutines.CancellationException) throw e
+            app.zemon.data.logError(source.name, "hoster ${h.hosterName}", e)
             hosterErrors[i] = e.readable()
         } finally {
             pending--
@@ -240,6 +250,7 @@ private fun EpisodePlayer(
             hs.forEachIndexed { i, h -> if (!h.lazy) launch { loadHoster(i, h) } }
         } catch (e: Throwable) {
             if (e is kotlinx.coroutines.CancellationException) throw e
+            app.zemon.data.logError(source.name, "episode load", e)
             loadError = e.readable()
         }
     }
@@ -256,6 +267,15 @@ private fun EpisodePlayer(
     var position by remember(player) { mutableLongStateOf(0L) }
     var duration by remember(player) { mutableLongStateOf(0L) }
     var ended by remember(player) { mutableStateOf(false) }
+
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, player) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, ev ->
+            if (ev == androidx.lifecycle.Lifecycle.Event.ON_STOP) player?.pause()
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
 
     DisposableEffect(player) {
         playerRef = player
@@ -357,7 +377,16 @@ private fun EpisodePlayer(
             Modifier
                 .fillMaxSize()
                 .pointerInput(player) {
+                    var held = false
                     detectTapGestures(
+                        onPress = {
+                            tryAwaitRelease()
+                            if (held) { held = false; player?.setPlaybackSpeed(speed); hud = null }
+                        },
+                        onLongPress = {
+                            val p = player
+                            if (p != null && p.isPlaying) { held = true; p.setPlaybackSpeed(2f); showHud("2x ⏩") }
+                        },
                         onTap = { controls = !controls; touchTick++ },
                         onDoubleTap = { off ->
                             val p = player ?: return@detectTapGestures
@@ -462,7 +491,7 @@ private fun EpisodePlayer(
         }
 
         // controls
-        AnimatedVisibility(visible = controls || statusText != null, enter = fadeIn(), exit = fadeOut()) {
+        AnimatedVisibility(visible = (controls || statusText != null) && !PlayerState.inPip, enter = fadeIn(), exit = fadeOut()) {
             Box(Modifier.fillMaxSize()) {
                 Row(
                     Modifier
@@ -480,6 +509,7 @@ private fun EpisodePlayer(
                             color = Color(0xCCFFFFFF), maxLines = 1, style = MaterialTheme.typography.bodySmall,
                         )
                     }
+                    IconButton(onClick = { PlayerState.enterPip?.invoke() }) { Icon(Icons.Default.PictureInPictureAlt, null, tint = Color.White) }
                     IconButton(onClick = { showSubs = true; touchTick++ }) { Icon(Icons.Default.ClosedCaption, null, tint = Color.White) }
                     IconButton(onClick = { showSpeed = true; touchTick++ }) { Icon(Icons.Default.Speed, null, tint = Color.White) }
                     IconButton(onClick = { showSources = true; touchTick++ }) { Icon(Icons.Default.VideoSettings, null, tint = Color.White) }

@@ -3,6 +3,7 @@ package app.zemon.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -10,7 +11,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -51,3 +51,25 @@ fun AnimeSource.imageHeaders(): NetworkHeaders {
 }
 
 fun Throwable.readable(): String = "${javaClass.simpleName}: ${message ?: ""}".trim()
+
+fun Throwable.rethrowIfCancelled() {
+    if (this is kotlinx.coroutines.CancellationException) throw this
+}
+
+/** Error text plus Retry / "open site in browser" (for Cloudflare-style verification). */
+@androidx.compose.runtime.Composable
+fun ErrorWithActions(message: String, source: eu.kanade.tachiyomi.animesource.AnimeSource?, nav: Nav, onRetry: () -> Unit) {
+    androidx.compose.foundation.layout.Column(
+        androidx.compose.ui.Modifier.fillMaxWidth(),
+        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+    ) {
+        Text(message, color = MaterialTheme.colorScheme.error, modifier = androidx.compose.ui.Modifier.padding(16.dp))
+        androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.OutlinedButton(onClick = onRetry) { Text("Retry") }
+            val base = (source as? eu.kanade.tachiyomi.animesource.online.AnimeHttpSource)?.baseUrl
+            if (!base.isNullOrBlank()) {
+                androidx.compose.material3.Button(onClick = { nav.push(Screen.Web(base)) }) { Text("Open site in browser") }
+            }
+        }
+    }
+}

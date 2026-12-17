@@ -1,0 +1,151 @@
+package app.zemon.ui
+
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
+
+val LocalLang = compositionLocalOf { "en" }
+
+/**
+ * Drop-in replacement for material3 Text: when the app language is Arabic the English UI strings are
+ * mapped through [Tr]. Anything not in the dictionary (anime titles, error messages...) is shown as is.
+ */
+@Composable
+fun Text(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    fontSize: TextUnit = TextUnit.Unspecified,
+    fontWeight: FontWeight? = null,
+    textAlign: TextAlign? = null,
+    overflow: TextOverflow = TextOverflow.Clip,
+    maxLines: Int = Int.MAX_VALUE,
+    style: TextStyle = LocalTextStyle.current,
+) {
+    val lang = LocalLang.current
+    val shown = remember(text, lang) { if (lang == "ar") Tr.ar(text) else text }
+    androidx.compose.material3.Text(
+        text = shown, modifier = modifier, color = color, fontSize = fontSize, fontWeight = fontWeight,
+        textAlign = textAlign, overflow = overflow, maxLines = maxLines, style = style,
+    )
+}
+
+object Tr {
+    fun t(lang: String, s: String) = if (lang == "ar") ar(s) else s
+
+    fun ar(s: String): String {
+        words[s]?.let { return it }
+        for ((re, out) in rules) {
+            val m = re.matchEntire(s) ?: continue
+            var r = out
+            m.groupValues.forEachIndexed { i, g -> if (i > 0) r = r.replace("\$$i", words[g] ?: g) }
+            return r
+        }
+        return s
+    }
+
+    private val rules: List<Pair<Regex, String>> = listOf(
+        Regex("(\\d+) episodes") to "\$1 حلقة",
+        Regex("Resume · (.*)") to "متابعة · \$1",
+        Regex("Library (\\d+)") to "المكتبة \$1",
+        Regex("♥ Favorites (\\d+)") to "♥ المفضلة \$1",
+        Regex("Search in (favorites|library)") to "ابحث في \$1",
+        Regex("Nothing matches “(.*)”\\.") to "لا نتائج لـ “\$1”.",
+        Regex("(\\d+) downloaded · (.*)") to "\$1 تم تنزيلها · \$2",
+        Regex("(.*) · queued") to "\$1 · في الانتظار",
+        Regex("(.*) · downloading") to "\$1 · جارٍ التنزيل",
+        Regex("Installed \\((\\d+)\\)") to "المثبتة (\$1)",
+        Regex("Available \\((\\d+)\\)") to "المتاحة (\$1)",
+        Regex("Installed extensions \\((\\d+)\\)") to "الإضافات المثبتة (\$1)",
+        Regex("(.*) (?:•|·) v(.*) (?:•|·) (\\d+) sources") to "\$1 · v\$2 · \$3 مصدر",
+        Regex("(\\d+) episodes · (.*)") to "\$1 حلقة · \$2",
+        Regex("Searching… (\\d+)/(\\d+)") to "جارٍ البحث… \$1/\$2",
+        Regex("Done · (\\d+) sources with results") to "تم · \$1 مصدر فيه نتائج",
+        Regex("(\\d+) videos") to "\$1 فيديو",
+        Regex("Volume (\\d+)%") to "الصوت \$1%",
+        Regex("Brightness (\\d+)%") to "السطوع \$1%",
+        Regex("Skip (.*)") to "تخطي \$1",
+        Regex("Hoster (\\d+)") to "المضيف \$1",
+        Regex("Track (\\d+)") to "المسار \$1",
+        Regex("Error: (.*)") to "خطأ: \$1",
+        Regex("Backup failed: (.*)") to "فشل النسخ: \$1",
+        Regex("Cannot read file: (.*)") to "تعذّرت قراءة الملف: \$1",
+        Regex("Invalid backup: (.*)") to "نسخة غير صالحة: \$1",
+        Regex("Failed to load sources:\n(.*)") to "تعذّر تحميل المصادر:\n\$1",
+        Regex("Could not start the player:\n(.*)") to "تعذّر تشغيل المشغّل:\n\$1",
+        Regex("Playback error:\n(.*)\nOpen the sources menu to try another one\\.") to "خطأ في التشغيل:\n\$1\nافتح قائمة المصادر وجرّب مصدراً آخر.",
+        Regex("(.*) · (.*) · (\\d+) sources") to "\$1 · \$2 · \$3 مصدر",
+    )
+
+    private val words: Map<String, String> = mapOf(
+        // tabs / titles
+        "Home" to "الرئيسية", "Browse" to "تصفح", "Library" to "المكتبة", "Extensions" to "الإضافات",
+        "Settings" to "الإعدادات", "Downloads" to "التنزيلات", "Source" to "المصدر",
+        // home
+        "Continue watching" to "متابعة المشاهدة", "Favorites" to "المفضلة",
+        "No sources yet. Open the Extensions tab and install one." to "لا توجد مصادر بعد. افتح تبويب الإضافات وثبّت واحدة.",
+        "No extension selected for Home. Tap the extensions button above to choose." to "لم تختر أي إضافة للرئيسية. اضغط زر الإضافات في الأعلى للاختيار.",
+        "Loading…" to "جارٍ التحميل…", "Extensions on Home" to "الإضافات في الرئيسية",
+        "Show all extensions" to "عرض كل الإضافات", "No extensions installed." to "لا توجد إضافات مثبتة.",
+        "Done" to "تم", "Manage" to "إدارة", "Close" to "إغلاق", "Switch profile" to "تبديل الحساب",
+        // browse
+        "Search all sources" to "ابحث في كل المصادر", "Search" to "بحث", "Popular" to "الأشهر", "Latest" to "الأحدث",
+        "No sources yet. Install an extension from the Extensions tab." to "لا توجد مصادر بعد. ثبّت إضافة من تبويب الإضافات.",
+        "Source not found" to "المصدر غير موجود",
+        "Open site in browser" to "افتح الموقع في المتصفح", "Retry" to "إعادة المحاولة",
+        // library
+        "Remove from library" to "إزالة من المكتبة", "Remove from favorites" to "إزالة من المفضلة", "Add to favorites" to "إضافة للمفضلة",
+        "No favorites yet. Tap the heart on an anime page." to "لا مفضلة بعد. اضغط القلب في صفحة الأنمي.",
+        "Library is empty. Tap the bookmark on an anime page." to "المكتبة فارغة. اضغط العلامة في صفحة الأنمي.",
+        // details
+        "Start watching" to "ابدأ المشاهدة",
+        // downloads
+        "Delete all" to "حذف الكل", "No downloads yet. Tap the download icon next to an episode." to "لا تنزيلات بعد. اضغط أيقونة التنزيل بجانب الحلقة.",
+        "Interrupted" to "تم إيقافه", "Failed" to "فشل",
+        // extensions tab
+        "Repository URL" to "رابط المستودع", "Load repo" to "تحميل المستودع", "Reload installed" to "إعادة تحميل المثبّتة",
+        "Uninstall" to "إلغاء التثبيت", "Install" to "تثبيت", "Update" to "تحديث",
+        "Filter (name or language code, e.g. ar)" to "فلترة (الاسم أو رمز اللغة مثل ar)",
+        "Downloading…" to "جارٍ التنزيل…", "Installing…" to "جارٍ التثبيت…", "Preparing…" to "جارٍ التجهيز…",
+        // player
+        "Source or episodes not available" to "المصدر أو الحلقات غير متوفرة",
+        "Playback speed" to "سرعة التشغيل", "Subtitles" to "الترجمة", "Off" to "إيقاف",
+        "No subtitle tracks in this video." to "لا توجد ترجمة في هذا الفيديو.",
+        "Sources & quality" to "المصادر والجودة", "No sources yet." to "لا توجد مصادر بعد.",
+        "tap to load" to "اضغط للتحميل", "tap to load (lazy)" to "اضغط للتحميل",
+        "Loading sources…" to "جارٍ تحميل المصادر…", "Loading videos…" to "جارٍ تحميل الفيديوهات…",
+        "No playable video found. Open the sources menu (top right) to pick a hoster." to "لا يوجد فيديو قابل للتشغيل. افتح قائمة المصادر (أعلى اليمين) واختر مضيفاً.",
+        "Offline" to "بدون إنترنت", "Downloaded" to "منزّل",
+        // settings
+        "Profiles" to "الحسابات", "Active" to "نشِط", "Add profile" to "إضافة حساب",
+        "Each profile has its own library, favorites, watch history and look." to "لكل حساب مكتبته ومفضلته وسجل مشاهدته ومظهره.",
+        "Appearance" to "المظهر", "Accent color" to "اللون الرئيسي", "Pure black (AMOLED)" to "أسود نقي (AMOLED)",
+        "Nothing installed yet." to "لا شيء مثبّت بعد.", "Add extension" to "إضافة إضافة", "From APK file" to "من ملف APK",
+        "Open downloads" to "فتح التنزيلات", "Backup & restore" to "النسخ الاحتياطي والاستعادة",
+        "Saves all profiles (library, favorites, history, look) and the extension repository URL to a file. Extensions and downloaded videos are not included." to
+            "يحفظ كل الحسابات (المكتبة والمفضلة والسجل والمظهر) ورابط مستودع الإضافات في ملف. لا يشمل الإضافات ولا الفيديوهات المنزّلة.",
+        "Create backup" to "إنشاء نسخة احتياطية", "Restore" to "استعادة", "Data" to "البيانات",
+        "Clear watch history (this profile)" to "مسح سجل المشاهدة (هذا الحساب)",
+        "Name" to "الاسم", "OK" to "موافق", "Cancel" to "إلغاء", "Delete" to "حذف",
+        "Rename profile" to "إعادة تسمية الحساب", "New profile" to "حساب جديد", "Delete profile?" to "حذف الحساب؟",
+        "Its library, favorites and history will be removed." to "ستُحذف مكتبته ومفضلته وسجله.",
+        "Restore backup?" to "استعادة النسخة؟",
+        "This replaces all current profiles, libraries and history with the backup." to "سيستبدل هذا كل الحسابات والمكتبات والسجل الحالية بالنسخة.",
+        "Language" to "اللغة", "Source error log" to "سجل أخطاء المصادر", "Open" to "فتح",
+        "Zemon 0.4 · runs Aniyomi extensions" to "Zemon 0.4 · يشغّل إضافات Aniyomi",
+        // crash dialog
+        "The app crashed last time" to "التطبيق توقف في المرة الماضية", "Copy" to "نسخ", "Dismiss" to "تجاهل",
+        // error log / webview
+        "No errors recorded." to "لا توجد أخطاء مسجّلة.", "Clear" to "مسح", "Copy all" to "نسخ الكل",
+        "Verification" to "التحقق", "Solve the check on the page, then press Done and retry." to "أكمل التحقق في الصفحة ثم اضغط تم وأعد المحاولة.",
+        "Backup saved" to "تم حفظ النسخة الاحتياطية", "Restored" to "تمت الاستعادة", "History cleared" to "تم مسح السجل", "Picture in picture" to "صورة داخل صورة", "Installed" to "مثبّتة", "Install failed" to "فشل التثبيت",
+    )
+}

@@ -71,6 +71,7 @@ dependencies {
     implementation("org.nanohttpd:nanohttpd:2.3.1")
     implementation("com.github.gpanther:java-nat-sort:natural-comparator-1.1")
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.core:core-splashscreen:1.0.1")
 
     // ---- UI ----
     val composeBom = platform("androidx.compose:compose-bom:2025.10.01")

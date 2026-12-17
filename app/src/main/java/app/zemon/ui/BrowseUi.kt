@@ -18,7 +18,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -95,6 +94,8 @@ private fun GlobalSearch(sources: List<AnimeSource>, query: String, nav: Nav) {
                                 s.getSearchAnime(1, query, AnimeFilterList()).animes.take(24)
                             }
                         } catch (e: Throwable) {
+                            e.rethrowIfCancelled()
+                            app.zemon.data.logError(s.name, "search", e)
                             errors[s.id] = e.readable()
                         }
                     }
@@ -144,6 +145,7 @@ fun SourceScreen(manager: ExtensionManager, sourceId: Long, initialQuery: String
     var latest by remember { mutableStateOf(false) }
     var queryText by remember { mutableStateOf(initialQuery) }
     var query by remember { mutableStateOf(initialQuery) }
+    var reloadTick by remember { mutableStateOf(0) }
 
     suspend fun loadPage() {
         if (loading) return
@@ -161,13 +163,15 @@ fun SourceScreen(manager: ExtensionManager, sourceId: Long, initialQuery: String
             hasNext = result.hasNextPage
             page++
         } catch (e: Throwable) {
+            e.rethrowIfCancelled()
+            app.zemon.data.logError(source.name, "browse", e)
             error = e.readable()
         } finally {
             loading = false
         }
     }
 
-    LaunchedEffect(latest, query) {
+    LaunchedEffect(latest, query, reloadTick) {
         items.clear(); page = 1; hasNext = true
         loadPage()
     }
@@ -192,7 +196,10 @@ fun SourceScreen(manager: ExtensionManager, sourceId: Long, initialQuery: String
                 )
             }
         }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp)) }
+        error?.let { e ->
+            if (items.isEmpty()) ErrorWithActions(e, source, nav) { reloadTick++ }
+            else Text(e, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp))
+        }
         if (items.isEmpty() && loading) {
             Loading()
         } else {
