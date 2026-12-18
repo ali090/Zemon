@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
@@ -23,6 +24,9 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
@@ -200,8 +204,21 @@ fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initi
                                 anime.author?.takeIf { it.isNotBlank() }?.let {
                                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                anime.genre?.takeIf { it.isNotBlank() }?.let {
-                                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp))
+                                anime.artist?.takeIf { it.isNotBlank() && it != anime.author }?.let {
+                                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                val statusText = when (anime.status) {
+                                    1 -> "Ongoing"; 2 -> "Completed"; 3 -> "Licensed"; 4 -> "Publishing finished"
+                                    5 -> "Cancelled"; 6 -> "On hiatus"; 7 -> "Upcoming"; else -> null
+                                }
+                                if (statusText != null || eps.isNotEmpty()) {
+                                    val sl = LocalLang.current
+                                    Text(
+                                        listOfNotNull(statusText?.let { Tr.t(sl, it) }, if (eps.isNotEmpty()) Tr.t(sl, "${eps.size} episodes") else null).joinToString("  ·  "),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(top = 4.dp),
+                                    )
                                 }
                                 Row(Modifier.padding(top = 8.dp)) {
                                     IconButton(onClick = { store.toggleFavorite(sourceId, anime) }) {
@@ -227,6 +244,40 @@ fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initi
                                 maxLines = if (expandDesc) Int.MAX_VALUE else 4,
                                 modifier = Modifier.padding(horizontal = 16.dp).clickable { expandDesc = !expandDesc },
                             )
+                        }
+                        val genres = anime.genre?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+                        if (genres.isNotEmpty()) {
+                            androidx.compose.foundation.lazy.LazyRow(
+                                Modifier.padding(top = 8.dp),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                items(genres) { g ->
+                                    androidx.compose.material3.AssistChip(onClick = { nav.push(Screen.Source(sourceId, g)) }, label = { Text(g) })
+                                }
+                            }
+                        }
+                        val link = remember(anime, source) {
+                            runCatching { (source as? eu.kanade.tachiyomi.animesource.online.AnimeHttpSource)?.getAnimeUrl(anime) }.getOrNull()
+                        }
+                        if (link != null) {
+                            val linkCtx = LocalContext.current
+                            val linkLang = LocalLang.current
+                            Row(Modifier.padding(horizontal = 8.dp)) {
+                                IconButton(onClick = {
+                                    val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(android.content.Intent.EXTRA_TEXT, "${anime.title}\n$link")
+                                    }
+                                    linkCtx.startActivity(android.content.Intent.createChooser(send, null))
+                                }) { Icon(Icons.Default.Share, null) }
+                                IconButton(onClick = {
+                                    (linkCtx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                                        .setPrimaryClip(android.content.ClipData.newPlainText("link", link))
+                                    android.widget.Toast.makeText(linkCtx, Tr.t(linkLang, "Link copied"), android.widget.Toast.LENGTH_SHORT).show()
+                                }) { Icon(Icons.Default.ContentCopy, null) }
+                                IconButton(onClick = { nav.push(Screen.Web(link)) }) { Icon(Icons.Default.OpenInBrowser, null) }
+                            }
                         }
                         if (eps.isNotEmpty()) {
                             Button(

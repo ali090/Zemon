@@ -60,6 +60,7 @@ fun BrowseTab(manager: ExtensionManager, modifier: Modifier, nav: Nav) {
     val sources = installed.flatMap { ext -> ext.sources.map { ext to it } }
     var text by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
+    var feedMode by remember { mutableStateOf(false) }
 
     Column(modifier.fillMaxSize()) {
         OutlinedTextField(
@@ -101,8 +102,16 @@ fun BrowseTab(manager: ExtensionManager, modifier: Modifier, nav: Nav) {
                 }
             }
         }
+        if (query.isBlank() && sources.isNotEmpty()) {
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.FilterChip(selected = !feedMode, onClick = { feedMode = false }, label = { Text("Sources") })
+                androidx.compose.material3.FilterChip(selected = feedMode, onClick = { feedMode = true }, label = { Text("New & Popular") })
+            }
+        }
         if (query.isNotBlank()) {
             GlobalSearch(sources.map { it.second }, query, nav)
+        } else if (feedMode && sources.isNotEmpty()) {
+            FeedTab(sources.map { it.second }.filterIsInstance<eu.kanade.tachiyomi.animesource.AnimeCatalogueSource>(), nav)
         } else if (sources.isEmpty()) {
             ErrorText("No sources yet. Install an extension from the Extensions tab.")
         } else {
