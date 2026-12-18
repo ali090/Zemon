@@ -9,7 +9,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -124,7 +130,7 @@ private fun FilterItem(filter: AnimeFilter<*>, bump: () -> Unit) {
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 androidx.compose.material3.Text(filter.name, style = MaterialTheme.typography.titleSmall)
-                androidx.compose.material3.Text(if (open) "▲" else "▼")
+                Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
             }
             if (open) {
                 Column(Modifier.padding(start = 12.dp)) {
@@ -149,7 +155,7 @@ private fun FilterItem(filter: AnimeFilter<*>, bump: () -> Unit) {
                         label,
                         color = if (selected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Unspecified,
                     )
-                    if (selected) androidx.compose.material3.Text(if (sel?.ascending == true) "↑" else "↓")
+                    if (selected) Icon(if (sel?.ascending == true) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward, null, tint = MaterialTheme.colorScheme.primary)
                 }
             }
         }

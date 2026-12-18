@@ -31,6 +31,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.VideoSettings
+import androidx.compose.material.icons.rounded.ClosedCaption
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.LockOpen
@@ -579,7 +584,7 @@ private fun EpisodePlayer(
                         },
                         onLongPress = {
                             val p = player
-                            if (p != null && p.isPlaying) { held = true; p.setPlaybackSpeed(2f); showHud("2x ⏩") }
+                            if (p != null && p.isPlaying) { held = true; p.setPlaybackSpeed(2f); showHud("2x") }
                         },
                         onTap = { controls = !controls; touchTick++ },
                         onDoubleTap = { off ->
@@ -675,13 +680,14 @@ private fun EpisodePlayer(
 
         hud?.let {
             Text(
-                it, color = Color.White, fontWeight = FontWeight.SemiBold,
-                style = MaterialTheme.typography.titleMedium,
+                it, color = Color.White, fontWeight = FontWeight.Medium,
+                style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 28.dp)
-                    .background(Color(0xCC000000), RoundedCornerShape(50))
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                    .padding(top = 24.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0x99000000))
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
             )
         }
 
@@ -689,22 +695,28 @@ private fun EpisodePlayer(
         val posSec = position / 1000.0
         val skip = current?.timestamps?.firstOrNull { posSec >= it.start && posSec < it.end - 1 }
         if (skip != null) {
-            TextButton(
-                onClick = { player?.seekTo((skip.end * 1000).toLong()) },
+            Text(
+                "Skip ${skip.name.ifBlank { "intro" }}",
+                color = Color.Black, fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 24.dp, bottom = if (controls) 110.dp else 24.dp)
-                    .background(Color(0xCC000000), RoundedCornerShape(10.dp)),
-            ) { Text("Skip ${skip.name.ifBlank { "intro" }}", color = Color.White) }
+                    .padding(end = 24.dp, bottom = if (controls) 120.dp else 28.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.92f))
+                    .clickable { player?.seekTo((skip.end * 1000).toLong()) }
+                    .padding(horizontal = 18.dp, vertical = 9.dp),
+            )
         }
 
         // unlock button while the screen is locked
         AnimatedVisibility(visible = locked && controls && !PlayerState.inPip, enter = fadeIn(), exit = fadeOut()) {
             Box(Modifier.fillMaxSize()) {
-                IconButton(
-                    onClick = { locked = false; touchTick++ },
-                    modifier = Modifier.align(Alignment.CenterStart).padding(start = 24.dp).background(Color(0x99000000), androidx.compose.foundation.shape.CircleShape),
-                ) { Icon(Icons.Default.LockOpen, null, tint = Color.White) }
+                PlayerIconButton(
+                    Icons.Rounded.LockOpen,
+                    modifier = Modifier.align(Alignment.CenterStart).padding(start = 28.dp).background(Color(0x66000000), androidx.compose.foundation.shape.CircleShape),
+                    size = 52.dp, iconSize = 26.dp,
+                ) { locked = false; touchTick++ }
             }
         }
 
@@ -714,105 +726,50 @@ private fun EpisodePlayer(
             enter = fadeIn(androidx.compose.animation.core.tween(180)),
             exit = fadeOut(androidx.compose.animation.core.tween(180)),
         ) {
-            Box(Modifier.fillMaxSize()) {
-                val accent = MaterialTheme.colorScheme.primary
-
-                // top bar over a soft gradient
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.TopCenter)
-                        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xDD000000), Color.Transparent)))
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        GlassButton(Icons.AutoMirrored.Filled.ArrowBack, onClick = onBack)
-                        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                            Text(anime.title, color = Color.White, maxLines = 1, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                episode.name + if (currentLabel.isNotBlank()) "  ·  $currentLabel" else "",
-                                color = Color(0xCCFFFFFF), maxLines = 1, style = MaterialTheme.typography.bodySmall,
+            PlayerControls(
+                title = anime.title,
+                subtitle = episode.name + if (currentLabel.isNotBlank()) "  ·  $currentLabel" else "",
+                playing = playing,
+                loading = buffering && statusText == null,
+                positionMs = position,
+                durationMs = duration,
+                bufferedMs = player?.bufferedPosition ?: 0L,
+                speedLabel = "${if (speed % 1f == 0f) speed.toInt().toString() else speed.toString()}x",
+                hasPrev = hasPrev,
+                hasNext = hasNext,
+                onBack = onBack,
+                onPlayPause = { player?.let { if (it.isPlaying) it.pause() else it.play() }; touchTick++ },
+                onPrev = onPrev,
+                onNext = onNext,
+                onSeekTo = { player?.seekTo(it) },
+                onSeekBy = { d -> player?.seekTo((position + d).coerceIn(0L, duration.coerceAtLeast(0L))) },
+                onSpeed = { showSpeed = true; touchTick++ },
+                onAspect = {
+                    resizeIdx = (resizeIdx + 1) % resizeModes.size
+                    showHud(listOf("Fit", "Zoom", "Stretch")[resizeIdx])
+                    touchTick++
+                },
+                onLock = { locked = true; controls = false },
+                onInteract = { touchTick++ },
+                topActions = {
+                    PlayerIconButton(Icons.Rounded.PictureInPictureAlt) { PlayerState.enterPip?.invoke() }
+                    PlayerIconButton(Icons.Rounded.ClosedCaption) { showSubs = true; touchTick++ }
+                    PlayerIconButton(Icons.Rounded.VideoSettings) { showSources = true; touchTick++ }
+                    Box {
+                        PlayerIconButton(Icons.Rounded.MoreVert) { moreMenu = true; touchTick++ }
+                        androidx.compose.material3.DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("Sleep timer") },
+                                onClick = { moreMenu = false; showSleep = true },
+                            )
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("Playback info") },
+                                onClick = { moreMenu = false; showInfo = true },
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            GlassButton(Icons.Default.PictureInPictureAlt) { PlayerState.enterPip?.invoke() }
-                            GlassButton(Icons.Default.ClosedCaption) { showSubs = true; touchTick++ }
-                            GlassButton(Icons.Default.VideoSettings) { showSources = true; touchTick++ }
-                            Box {
-                                GlassButton(Icons.Default.MoreVert) { moreMenu = true; touchTick++ }
-                                androidx.compose.material3.DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text("Sleep timer") },
-                                        onClick = { moreMenu = false; showSleep = true },
-                                    )
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text("Playback info") },
-                                        onClick = { moreMenu = false; showInfo = true },
-                                    )
-                                }
-                            }
-                        }
                     }
-                }
-
-                // centre transport
-                Row(
-                    Modifier.align(Alignment.Center),
-                    horizontalArrangement = Arrangement.spacedBy(40.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    GlassButton(Icons.Default.SkipPrevious, size = 54.dp, enabled = hasPrev, onClick = onPrev)
-                    Box(
-                        Modifier
-                            .size(80.dp)
-                            .clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(accent.copy(alpha = 0.92f))
-                            .clickable { player?.let { if (it.isPlaying) it.pause() else it.play() }; touchTick++ },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null,
-                            tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(48.dp),
-                        )
-                    }
-                    GlassButton(Icons.Default.SkipNext, size = 54.dp, enabled = hasNext, onClick = onNext)
-                }
-
-                // bottom: seek bar + quick pills over a gradient
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.BottomCenter)
-                        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xDD000000))))
-                        .padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 10.dp),
-                ) {
-                    val shownPos = if (dragging) dragPos.toLong() else position
-                    androidx.compose.material3.Slider(
-                        value = shownPos.toFloat().coerceAtMost(duration.coerceAtLeast(1).toFloat()),
-                        onValueChange = { dragging = true; dragPos = it },
-                        onValueChangeFinished = { player?.seekTo(dragPos.toLong()); dragging = false; touchTick++ },
-                        valueRange = 0f..duration.coerceAtLeast(1).toFloat(),
-                        colors = androidx.compose.material3.SliderDefaults.colors(
-                            thumbColor = accent,
-                            activeTrackColor = accent,
-                            inactiveTrackColor = Color(0x55FFFFFF),
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text("${fmt(shownPos)} / ${fmt(duration)}", color = Color.White, style = MaterialTheme.typography.labelLarge)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Pill("${if (speed % 1f == 0f) speed.toInt().toString() else speed.toString()}x") { showSpeed = true; touchTick++ }
-                            Pill(listOf("Fit", "Zoom", "Stretch")[resizeIdx]) { resizeIdx = (resizeIdx + 1) % resizeModes.size; touchTick++ }
-                            Pill("Lock screen") { locked = true; controls = false }
-                        }
-                    }
-                }
-            }
+                },
+            )
         }
     }
 
@@ -1045,39 +1002,6 @@ private fun buildPlayer(ctx: Context, network: NetworkHelper, video: Video, star
             prepare()
             playWhenReady = true
         }
-}
-
-@Composable
-private fun GlassButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    size: androidx.compose.ui.unit.Dp = 44.dp,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    Box(
-        Modifier
-            .size(size)
-            .clip(androidx.compose.foundation.shape.CircleShape)
-            .background(Color(if (enabled) 0x55000000 else 0x22000000))
-            .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, null, tint = if (enabled) Color.White else Color(0x66FFFFFF), modifier = Modifier.size(size * 0.5f))
-    }
-}
-
-@Composable
-private fun Pill(text: String, onClick: () -> Unit) {
-    Text(
-        text,
-        color = Color.White,
-        style = MaterialTheme.typography.labelLarge,
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(Color(0x55000000))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 7.dp),
-    )
 }
 
 private fun openExternal(ctx: Context, video: Video) {

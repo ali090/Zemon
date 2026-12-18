@@ -36,6 +36,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import app.zemon.ui.LocalLang
+import app.zemon.ui.PlayerControls
+import app.zemon.ui.PlayerIconButton
+import androidx.compose.material.icons.rounded.Audiotrack
+import androidx.compose.material.icons.rounded.ClosedCaption
+import androidx.compose.material.icons.rounded.LockOpen
 import app.zemon.ui.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -293,6 +298,7 @@ class MpvPlayerActivity : ComponentActivity() {
         var dragPos by remember { mutableFloatStateOf(0f) }
         var audioMenu by remember { mutableStateOf(false) }
         var subMenu by remember { mutableStateOf(false) }
+        var locked by remember { mutableStateOf(false) }
         val accent = MaterialTheme.colorScheme.primary
 
         LaunchedEffect(showControls, tick, paused, dragging) {
@@ -328,126 +334,71 @@ class MpvPlayerActivity : ComponentActivity() {
                 }
             }
 
-            if (showControls || errorText != null) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.TopCenter)
-                        .background(Brush.verticalGradient(listOf(Color(0xDD000000), Color.Transparent)))
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { finish() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White) }
-                        Text(
-                            intent.getStringExtra(EXTRA_TITLE).orEmpty(),
-                            color = Color.White, maxLines = 1, style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.padding(start = 8.dp),
-                        )
-                    }
+            if (locked) {
+                if (showControls) {
+                    PlayerIconButton(
+                        Icons.Rounded.LockOpen,
+                        modifier = Modifier.align(Alignment.CenterStart).padding(start = 28.dp).background(Color(0x66000000), CircleShape),
+                        size = 52.dp, iconSize = 26.dp,
+                    ) { locked = false; tick++ }
                 }
-
-                Row(
-                    Modifier.align(Alignment.Center),
-                    horizontalArrangement = Arrangement.spacedBy(36.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = { seekBy(-10); tick++ }) { Icon(Icons.Default.Replay10, null, tint = Color.White, modifier = Modifier.size(40.dp)) }
-                    Box(
-                        Modifier.size(76.dp).clip(CircleShape).background(accent.copy(alpha = 0.92f))
-                            .clickable { togglePause(); tick++ },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            if (paused) Icons.Default.PlayArrow else Icons.Default.Pause, null,
-                            tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(46.dp),
-                        )
-                    }
-                    IconButton(onClick = { seekBy(10); tick++ }) { Icon(Icons.Default.Forward10, null, tint = Color.White, modifier = Modifier.size(40.dp)) }
-                }
-
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.BottomCenter)
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xDD000000))))
-                        .padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 10.dp),
-                ) {
-                    val shown = if (dragging) dragPos.toLong() else positionS
-                    Slider(
-                        value = shown.toFloat().coerceAtMost(durationS.coerceAtLeast(1).toFloat()),
-                        onValueChange = { dragging = true; dragPos = it },
-                        onValueChangeFinished = { seekTo(dragPos.toLong()); dragging = false; tick++ },
-                        valueRange = 0f..durationS.coerceAtLeast(1).toFloat(),
-                        colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent, inactiveTrackColor = Color(0x55FFFFFF)),
-                    )
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text("${fmt(shown)} / ${fmt(durationS)}", color = Color.White, style = MaterialTheme.typography.labelLarge)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Pill("${if (speed % 1f == 0f) speed.toInt().toString() else speed.toString()}x") {
-                                val steps = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
-                                val next = steps.firstOrNull { it > speed + 0.001f } ?: steps.first()
-                                MPVLib.setPropertyDouble("speed", next.toDouble()); tick++
-                            }
-                            Pill(listOf("Fit", "Zoom", "Stretch")[aspectMode]) {
-                                aspectMode = (aspectMode + 1) % 3; applyAspect(aspectMode); tick++
-                            }
-                            Box {
-                                Pill("Audio") { audioMenu = true; tick++ }
-                                DropdownMenu(expanded = audioMenu, onDismissRequest = { audioMenu = false }) {
-                                    tracks.filter { it.type == "audio" }.forEachIndexed { i, t ->
-                                        DropdownMenuItem(
-                                            text = { Text(trackLabel(t, i)) },
-                                            onClick = { audioMenu = false; MPVLib.setPropertyInt("aid", t.id) },
-                                        )
-                                    }
-                                }
-                            }
-                            Box {
-                                Pill("Subtitles") { subMenu = true; tick++ }
-                                DropdownMenu(expanded = subMenu, onDismissRequest = { subMenu = false }) {
+            } else if (showControls || errorText != null) {
+                PlayerControls(
+                    title = intent.getStringExtra(EXTRA_TITLE).orEmpty(),
+                    subtitle = "",
+                    playing = !paused,
+                    loading = loading && errorText == null,
+                    positionMs = positionS * 1000L,
+                    durationMs = durationS * 1000L,
+                    bufferedMs = 0L,
+                    speedLabel = "${if (speed % 1f == 0f) speed.toInt().toString() else speed.toString()}x",
+                    hasPrev = false,
+                    hasNext = false,
+                    onBack = { finish() },
+                    onPlayPause = { togglePause(); tick++ },
+                    onPrev = {},
+                    onNext = {},
+                    onSeekTo = { seekTo(it / 1000L) },
+                    onSeekBy = { seekBy((it / 1000L).toInt()) },
+                    onSpeed = {
+                        val steps = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+                        val next = steps.firstOrNull { it > speed + 0.001f } ?: steps.first()
+                        MPVLib.setPropertyDouble("speed", next.toDouble()); tick++
+                    },
+                    onAspect = { aspectMode = (aspectMode + 1) % 3; applyAspect(aspectMode); tick++ },
+                    onLock = { locked = true; showControls = false },
+                    onInteract = { tick++ },
+                    topActions = {
+                        Box {
+                            PlayerIconButton(Icons.Rounded.Audiotrack) { audioMenu = true; tick++ }
+                            DropdownMenu(expanded = audioMenu, onDismissRequest = { audioMenu = false }) {
+                                tracks.filter { it.type == "audio" }.forEachIndexed { i, t ->
                                     DropdownMenuItem(
-                                        text = { Text("Off") },
-                                        onClick = { subMenu = false; MPVLib.setPropertyString("sid", "no") },
+                                        text = { Text(trackLabel(t, i)) },
+                                        onClick = { audioMenu = false; MPVLib.setPropertyInt("aid", t.id) },
                                     )
-                                    tracks.filter { it.type == "sub" }.forEachIndexed { i, t ->
-                                        DropdownMenuItem(
-                                            text = { Text(trackLabel(t, i)) },
-                                            onClick = { subMenu = false; MPVLib.setPropertyInt("sid", t.id) },
-                                        )
-                                    }
                                 }
                             }
                         }
-                    }
-                }
+                        Box {
+                            PlayerIconButton(Icons.Rounded.ClosedCaption) { subMenu = true; tick++ }
+                            DropdownMenu(expanded = subMenu, onDismissRequest = { subMenu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Off") },
+                                    onClick = { subMenu = false; MPVLib.setPropertyString("sid", "no") },
+                                )
+                                tracks.filter { it.type == "sub" }.forEachIndexed { i, t ->
+                                    DropdownMenuItem(
+                                        text = { Text(trackLabel(t, i)) },
+                                        onClick = { subMenu = false; MPVLib.setPropertyInt("sid", t.id) },
+                                    )
+                                }
+                            }
+                        }
+                    },
+                )
             }
         }
-    }
-
-    @Composable
-    private fun Pill(text: String, onClick: () -> Unit) {
-        Text(
-            text,
-            color = Color.White,
-            style = MaterialTheme.typography.labelLarge,
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(Color(0x55000000))
-                .clickable(onClick = onClick)
-                .padding(horizontal = 14.dp, vertical = 7.dp),
-        )
-    }
-
-    private fun fmt(s: Long): String {
-        val t = s.coerceAtLeast(0)
-        val h = t / 3600
-        val m = (t % 3600) / 60
-        val sec = t % 60
-        return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%02d:%02d".format(m, sec)
     }
 
     private fun finishWithError(message: String) {

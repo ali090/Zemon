@@ -92,7 +92,7 @@ fun ExtensionsTab(manager: ExtensionManager, modifier: Modifier) {
                 val have = installedPkgs[ext.pkgName]
                 ListItem(
                     headlineContent = { androidx.compose.material3.Text(ext.name) },
-                    supportingContent = { androidx.compose.material3.Text("v${have?.versionName} → v${ext.versionName}") },
+                    supportingContent = { androidx.compose.material3.Text("v${have?.versionName}  >  v${ext.versionName}") },
                     trailingContent = { TextButton(onClick = { manager.install(ext) }) { Text("Update") } },
                 )
             }

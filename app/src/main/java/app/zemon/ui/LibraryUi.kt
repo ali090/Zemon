@@ -12,6 +12,8 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.DropdownMenu
@@ -61,7 +63,8 @@ fun LibraryTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav:
         Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             FilterChip(selected = !onlyFav, onClick = { onlyFav = false }, label = { Text("Library $libCount") })
             FilterChip(
-                selected = onlyFav, onClick = { onlyFav = true }, label = { Text("♥ Favorites $favCount") },
+                selected = onlyFav, onClick = { onlyFav = true }, label = { Text("Favorites $favCount") },
+                leadingIcon = { Icon(Icons.Default.Favorite, null, Modifier.size(16.dp)) },
                 modifier = Modifier.padding(start = 8.dp),
             )
             Box(Modifier.weight(1f))
@@ -89,7 +92,7 @@ fun LibraryTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav:
                     Box {
                         PosterCard(
                             title = e.title, thumb = e.thumb, headers = rememberHeaders(sourceById[e.sourceId]),
-                            badge = if (e.favorite) "♥" else null,
+                            badge = if (e.favorite) "Fav" else null,
                             onLongClick = { menuFor = e },
                             onClick = { nav.push(Screen.Details(e.sourceId, e.toAnime())) },
                         )
