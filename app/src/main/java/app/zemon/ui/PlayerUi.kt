@@ -275,7 +275,19 @@ private fun EpisodePlayer(
 
     // ---------- the player ----------
     val extSubs = remember { mutableStateListOf<ExtSub>() }
-    val built = remember(current, extSubs.size) { current?.let { v -> runCatching { buildPlayer(ctx, network, v, resumeMs, extSubs.toList()) } } }
+    // Many extensions return HLS/DASH URLs without a .m3u8/.mpd extension: look at what the server sends.
+    var sniffedMime by remember(current) { mutableStateOf<String?>(null) }
+    var sniffDone by remember(current) { mutableStateOf(false) }
+    LaunchedEffect(current) {
+        val v = current
+        if (v != null) {
+            sniffedMime = sniffMime(network, v)
+            sniffDone = true
+        }
+    }
+    val built = remember(current, extSubs.size, sniffDone) {
+        if (!sniffDone) null else current?.let { v -> runCatching { buildPlayer(ctx, network, v, resumeMs, extSubs.toList(), sniffedMime) } }
+    }
     val player = built?.getOrNull()
     val buildError = built?.exceptionOrNull()?.readable()
     var playing by remember(player) { mutableStateOf(false) }
@@ -924,7 +936,7 @@ private fun EpisodePlayer(
     }
 }
 
-private fun buildPlayer(ctx: Context, network: NetworkHelper, video: Video, startMs: Long, extra: List<ExtSub>): ExoPlayer {
+private fun buildPlayer(ctx: Context, network: NetworkHelper, video: Video, startMs: Long, extra: List<ExtSub>, sniffed: String?): ExoPlayer {
     val headerMap = video.headers?.let { h -> h.names().associateWith { n -> h[n].orEmpty() } }.orEmpty()
     val ua = headerMap.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value
         ?: network.defaultUserAgentProvider()
@@ -953,7 +965,13 @@ private fun buildPlayer(ctx: Context, network: NetworkHelper, video: Video, star
     }
     val item = MediaItem.Builder()
         .setUri(video.videoUrl)
-        .apply { if (video.videoUrl.contains(".m3u8", true)) setMimeType(MimeTypes.APPLICATION_M3U8) }
+        .apply {
+            when {
+                video.videoUrl.contains(".m3u8", true) -> setMimeType(MimeTypes.APPLICATION_M3U8)
+                video.videoUrl.contains(".mpd", true) -> setMimeType(MimeTypes.APPLICATION_MPD)
+                sniffed != null -> setMimeType(sniffed)
+            }
+        }
         .setSubtitleConfigurations(external + subs)
         .build()
     val renderers = androidx.media3.exoplayer.DefaultRenderersFactory(ctx)
@@ -1126,4 +1144,30 @@ private class JunkSkippingDataSource(private val upstream: androidx.media3.datas
         head = null
         upstream.close()
     }
+}
+
+/** Detects HLS / DASH behind URLs that have no telling extension (returns null for plain files). */
+private suspend fun sniffMime(network: NetworkHelper, video: Video): String? = withContext(Dispatchers.IO) {
+    val u = video.videoUrl
+    if (!u.startsWith("http") || u.contains(".m3u8", true) || u.contains(".mpd", true)) return@withContext null
+    runCatching {
+        val req = okhttp3.Request.Builder().url(u).apply { video.headers?.let { headers(it) } }.build()
+        network.client.newCall(req).execute().use { r ->
+            val ct = r.header("Content-Type").orEmpty().lowercase()
+            val buf = ByteArray(1024)
+            var n = 0
+            val st = r.body.byteStream()
+            while (n < buf.size) {
+                val k = st.read(buf, n, buf.size - n)
+                if (k < 0) break
+                n += k
+            }
+            val head = String(buf, 0, n, Charsets.ISO_8859_1).trimStart()
+            when {
+                head.startsWith("#EXTM3U") || ct.contains("mpegurl") -> MimeTypes.APPLICATION_M3U8
+                ct.contains("dash+xml") || head.contains("<MPD") -> MimeTypes.APPLICATION_MPD
+                else -> null
+            }
+        }
+    }.getOrNull()
 }
