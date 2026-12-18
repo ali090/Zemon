@@ -121,6 +121,11 @@ class Store(private val context: Context) {
     private val _homeSources = MutableStateFlow<Set<Long>>(emptySet())
     val homeSources: StateFlow<Set<Long>> = _homeSources
 
+    /** "auto" = ExoPlayer, then mpv when ExoPlayer fails; "exo"; "mpv". */
+    private val _engine = MutableStateFlow(meta.getString("engine", "auto") ?: "auto")
+    val engine: StateFlow<String> = _engine
+    fun setEngine(e: String) { _engine.value = e; meta.edit().putString("engine", e).apply() }
+
     private val _lang = MutableStateFlow(meta.getString("lang", "ar") ?: "ar")
     val lang: StateFlow<String> = _lang
     fun setLang(l: String) { _lang.value = l; meta.edit().putString("lang", l).apply() }

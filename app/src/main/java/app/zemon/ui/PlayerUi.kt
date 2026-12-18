@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.material.icons.Icons
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.material.icons.filled.MoreVert
@@ -275,6 +276,11 @@ private fun EpisodePlayer(
 
     // ---------- the player ----------
     val extSubs = remember { mutableStateListOf<ExtSub>() }
+    // Playback engine: ExoPlayer by default, libmpv (the engine Aniyomi uses) as setting or automatic fallback.
+    val engine by store.engine.collectAsState()
+    val forcedMpv = remember { mutableStateListOf<String>() }
+    var mpvOpenFor by remember { mutableStateOf<String?>(null) }
+    fun wantsMpv(v: Video?) = v != null && localFile == null && (engine == "mpv" || v.videoUrl in forcedMpv)
     // Many extensions return HLS/DASH URLs without a .m3u8/.mpd extension: look at what the server sends.
     var sniffedMime by remember(current) { mutableStateOf<String?>(null) }
     var sniffDone by remember(current) { mutableStateOf(false) }
@@ -285,8 +291,8 @@ private fun EpisodePlayer(
             sniffDone = true
         }
     }
-    val built = remember(current, extSubs.size, sniffDone) {
-        if (!sniffDone) null else current?.let { v -> runCatching { buildPlayer(ctx, network, v, resumeMs, extSubs.toList(), sniffedMime) } }
+    val built = remember(current, extSubs.size, sniffDone, engine, forcedMpv.size) {
+        if (wantsMpv(current) || !sniffDone) null else current?.let { v -> runCatching { buildPlayer(ctx, network, v, resumeMs, extSubs.toList(), sniffedMime) } }
     }
     val player = built?.getOrNull()
     val buildError = built?.exceptionOrNull()?.readable()
@@ -409,6 +415,48 @@ private fun EpisodePlayer(
         }
     }
 
+    val mpvLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+    ) { res ->
+        mpvOpenFor = null
+        val d = res.data
+        val pos = d?.getLongExtra(app.zemon.player.MpvPlayerActivity.RESULT_POSITION_MS, 0L) ?: 0L
+        val dur = d?.getLongExtra(app.zemon.player.MpvPlayerActivity.RESULT_DURATION_MS, 0L) ?: 0L
+        val err = d?.getStringExtra(app.zemon.player.MpvPlayerActivity.RESULT_ERROR)
+        val finished = d?.getBooleanExtra(app.zemon.player.MpvPlayerActivity.RESULT_ENDED, false) == true
+        if (dur > 0) store.saveProgress(source.id, anime, episode, if (finished) dur else pos, dur)
+        when {
+            finished -> if (hasNext) onNext() else onBack()
+            err != null -> {
+                app.zemon.data.logError(source.name, "mpv", IllegalStateException(err))
+                playerError = "mpv: $err"
+            }
+            else -> onBack()
+        }
+    }
+    val uiLang = LocalLang.current
+    val accentArgb = MaterialTheme.colorScheme.primary.toArgb()
+    LaunchedEffect(current, engine, forcedMpv.size) {
+        val v = current
+        if (v != null && wantsMpv(v) && mpvOpenFor != v.videoUrl) {
+            mpvOpenFor = v.videoUrl
+            val h = v.headers ?: (source as? eu.kanade.tachiyomi.animesource.online.AnimeHttpSource)?.headers
+            val flat = h?.names()?.flatMap { listOf(it, h[it].orEmpty()) }.orEmpty().toMutableList()
+            if (flat.none { it.equals("User-Agent", true) }) { flat += "User-Agent"; flat += network.defaultUserAgentProvider() }
+            mpvLauncher.launch(
+                Intent(ctx, app.zemon.player.MpvPlayerActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION)
+                    .putExtra(app.zemon.player.MpvPlayerActivity.EXTRA_URL, v.videoUrl)
+                    .putExtra(app.zemon.player.MpvPlayerActivity.EXTRA_TITLE, anime.title + " · " + episode.name)
+                    .putExtra(app.zemon.player.MpvPlayerActivity.EXTRA_START_MS, resumeMs)
+                    .putExtra(app.zemon.player.MpvPlayerActivity.EXTRA_HEADERS, flat.toTypedArray())
+                    .putExtra(app.zemon.player.MpvPlayerActivity.EXTRA_SUBS, v.subtitleTracks.flatMap { listOf(it.url, it.lang) }.toTypedArray())
+                    .putExtra(app.zemon.player.MpvPlayerActivity.EXTRA_ACCENT, accentArgb)
+                    .putExtra(app.zemon.player.MpvPlayerActivity.EXTRA_LANG, uiLang),
+            )
+        }
+    }
+
     fun trackSummary(): String {
         val t = tracks ?: return "no track info"
         return t.groups.filter { it.type == C.TRACK_TYPE_VIDEO || it.type == C.TRACK_TYPE_AUDIO }.joinToString("\n") { g ->
@@ -434,6 +482,14 @@ private fun EpisodePlayer(
     LaunchedEffect(playerError) {
         if (playerError == null) return@LaunchedEffect
         current?.let { if (it.videoUrl !in failedVideos) failedVideos.add(it.videoUrl) }
+        val cur = current
+        if (engine == "auto" && localFile == null && cur != null && cur.videoUrl !in forcedMpv) {
+            delay(800)
+            playerRef?.let { resumeMs = it.currentPosition }
+            playerError = null
+            forcedMpv.add(cur.videoUrl)
+            return@LaunchedEffect
+        }
         val alt = videosByHoster.values.flatten().firstOrNull { it.videoUrl !in failedVideos }
         if (alt != null && localFile == null) {
             delay(1200)
@@ -603,6 +659,10 @@ private fun EpisodePlayer(
                 if (loadError == null && playerError == null && buildError == null && localFile == null && (hsNow == null || !allTried)) CircularProgressIndicator()
                 Text(statusText, color = Color.White, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 12.dp))
                 if (playerError != null || buildError != null) {
+                    androidx.compose.material3.Button(
+                        onClick = { current?.let { forcedMpv.add(it.videoUrl) }; playerError = null },
+                        modifier = Modifier.padding(top = 8.dp),
+                    ) { Text("Play with mpv") }
                     androidx.compose.material3.Button(
                         onClick = { current?.let { openExternal(ctx, it) } },
                         modifier = Modifier.padding(top = 8.dp),

@@ -156,6 +156,6 @@ object Tr {
         "Lock screen" to "قفل الشاشة", "Fit" to "ملائم", "Zoom" to "تكبير", "Stretch" to "تمديد", "Sleep timer" to "مؤقّت النوم",
         "15 min" to "15 دقيقة", "30 min" to "30 دقيقة", "45 min" to "45 دقيقة", "60 min" to "60 دقيقة", "End of episode" to "نهاية الحلقة",
         "Add subtitle file (SRT / VTT / ASS)" to "إضافة ملف ترجمة (SRT / VTT / ASS)", "Sleep timer: paused" to "مؤقّت النوم: تم الإيقاف",
-        "Play in external player" to "تشغيل بمشغّل خارجي", "No external player installed" to "لا يوجد مشغّل خارجي مثبّت", "Playback info" to "معلومات التشغيل", "Picture in picture" to "صورة داخل صورة", "Installed" to "مثبّتة", "Install failed" to "فشل التثبيت",
+        "Play in external player" to "تشغيل بمشغّل خارجي", "No external player installed" to "لا يوجد مشغّل خارجي مثبّت", "Player engine" to "محرّك التشغيل", "Auto" to "تلقائي", "Auto: ExoPlayer first, then mpv (the engine Aniyomi uses) when a stream fails." to "تلقائي: ExoPlayer أولاً، ثم mpv (محرّك Aniyomi) عند فشل البث.", "Play with mpv" to "تشغيل بـ mpv", "Audio" to "الصوت", "Subtitles" to "الترجمة", "Playback info" to "معلومات التشغيل", "Picture in picture" to "صورة داخل صورة", "Installed" to "مثبّتة", "Install failed" to "فشل التثبيت",
     )
 }

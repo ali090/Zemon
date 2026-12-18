@@ -81,6 +81,7 @@ fun SettingsScreen(manager: ExtensionManager, store: Store, nav: Nav) {
     val accent by store.accent.collectAsState()
     val amoled by store.amoled.collectAsState()
     val lang by store.lang.collectAsState()
+    val engine by store.engine.collectAsState()
     val profiles by store.profiles.collectAsState()
     val activeId by store.activeId.collectAsState()
     val installed by manager.installed.collectAsState()
@@ -157,6 +158,20 @@ fun SettingsScreen(manager: ExtensionManager, store: Store, nav: Nav) {
                     androidx.compose.material3.FilterChip(selected = lang == "ar", onClick = { store.setLang("ar") }, label = { androidx.compose.material3.Text("العربية") })
                     androidx.compose.material3.FilterChip(selected = lang == "en", onClick = { store.setLang("en") }, label = { androidx.compose.material3.Text("English") })
                 }
+            }
+
+            Section("Player engine") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.FilterChip(selected = engine == "auto", onClick = { store.setEngine("auto") }, label = { Text("Auto") })
+                    androidx.compose.material3.FilterChip(selected = engine == "exo", onClick = { store.setEngine("exo") }, label = { Text("ExoPlayer") })
+                    androidx.compose.material3.FilterChip(selected = engine == "mpv", onClick = { store.setEngine("mpv") }, label = { Text("mpv") })
+                }
+                Text(
+                    "Auto: ExoPlayer first, then mpv (the engine Aniyomi uses) when a stream fails.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
             }
 
             Section("Appearance") {
