@@ -129,7 +129,7 @@ object Tr {
         // settings
         "Profiles" to "الحسابات", "Active" to "نشِط", "Add profile" to "إضافة حساب",
         "Each profile has its own library, favorites, watch history and look." to "لكل حساب مكتبته ومفضلته وسجل مشاهدته ومظهره.",
-        "Appearance" to "المظهر", "Accent color" to "اللون الرئيسي", "Pure black (AMOLED)" to "أسود نقي (AMOLED)",
+        "Appearance" to "المظهر", "Theme" to "الثيم", "Midnight" to "منتصف الليل", "Sakura" to "ساكورا", "Desert" to "صحراء", "Snow" to "ثلج", "Forest" to "غابة", "Ocean" to "محيط", "Mocha" to "موكا", "Lavender" to "لافندر", "Accent color" to "اللون الرئيسي", "Pure black (AMOLED)" to "أسود نقي (AMOLED)",
         "Nothing installed yet." to "لا شيء مثبّت بعد.", "Add extension" to "إضافة إضافة", "From APK file" to "من ملف APK",
         "Open downloads" to "فتح التنزيلات", "Backup & restore" to "النسخ الاحتياطي والاستعادة",
         "Saves all profiles (library, favorites, history, look) and the extension repository URL to a file. Extensions and downloaded videos are not included." to

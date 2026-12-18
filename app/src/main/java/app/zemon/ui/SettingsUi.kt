@@ -8,6 +8,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -80,6 +83,7 @@ fun SettingsScreen(manager: ExtensionManager, store: Store, nav: Nav) {
     val ctx = LocalContext.current
     val accent by store.accent.collectAsState()
     val amoled by store.amoled.collectAsState()
+    val themeId by store.theme.collectAsState()
     val lang by store.lang.collectAsState()
     val engine by store.engine.collectAsState()
     val profiles by store.profiles.collectAsState()
@@ -175,6 +179,33 @@ fun SettingsScreen(manager: ExtensionManager, store: Store, nav: Nav) {
             }
 
             Section("Appearance") {
+                Text("Theme")
+                androidx.compose.foundation.lazy.LazyRow(
+                    Modifier.padding(vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(ThemePresets.size) { i ->
+                        val p = ThemePresets[i]
+                        val sel = p.id == themeId
+                        Column(
+                            Modifier
+                                .width(84.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(p.bg))
+                                .border(if (sel) 2.dp else 1.dp, if (sel) Color(p.accent) else Color(p.textDim).copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+                                .clickable { store.setTheme(p.id); store.setAccent(p.accent) }
+                                .padding(8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Box(Modifier.size(16.dp).clip(CircleShape).background(Color(p.accent)))
+                                Box(Modifier.size(16.dp).clip(CircleShape).background(Color(p.surfaceHigh)))
+                                Box(Modifier.size(16.dp).clip(CircleShape).background(Color(p.text)))
+                            }
+                            Text(p.name, color = Color(p.text), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp))
+                        }
+                    }
+                }
                 Text("Accent color")
                 Row(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     AccentPresets.forEach { p ->

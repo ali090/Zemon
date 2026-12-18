@@ -59,9 +59,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             val accent by store.accent.collectAsState()
             val amoled by store.amoled.collectAsState()
+            val themeId by store.theme.collectAsState()
             val lang by store.lang.collectAsState()
             val updates by manager.updates.collectAsState()
-            ZemonTheme(accent, amoled, lang) {
+            ZemonTheme(accent, amoled, lang, themeId) {
                 var tab by remember { mutableIntStateOf(0) }
                 var stack by remember { mutableStateOf(listOf<Screen>()) }
                 val top = stack.lastOrNull()

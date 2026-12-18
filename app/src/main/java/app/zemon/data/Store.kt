@@ -61,6 +61,7 @@ data class ProfileBackup(
     val history: String? = null,
     val accent: Int = Store.DEFAULT_ACCENT,
     val amoled: Boolean = false,
+    val theme: String = "midnight",
     val homeAll: Boolean = true,
     val homeSources: String? = null,
 )
@@ -116,6 +117,8 @@ class Store(private val context: Context) {
     val accent: StateFlow<Int> = _accent
     private val _amoled = MutableStateFlow(false)
     val amoled: StateFlow<Boolean> = _amoled
+    private val _theme = MutableStateFlow("midnight")
+    val theme: StateFlow<String> = _theme
     private val _homeAll = MutableStateFlow(true)
     val homeAll: StateFlow<Boolean> = _homeAll
     private val _homeSources = MutableStateFlow<Set<Long>>(emptySet())
@@ -141,6 +144,7 @@ class Store(private val context: Context) {
         _history.value = readList(KEY_HIST, histSer)
         _accent.value = sp.getInt(KEY_ACCENT, DEFAULT_ACCENT)
         _amoled.value = sp.getBoolean(KEY_AMOLED, false)
+        _theme.value = sp.getString(KEY_THEME, "midnight") ?: "midnight"
         _homeAll.value = sp.getBoolean(KEY_HOME_ALL, true)
         _homeSources.value = runCatching {
             sp.getString(KEY_HOME_SOURCES, null)?.let { json.decodeFromString(idsSer, it) }
@@ -197,6 +201,7 @@ class Store(private val context: Context) {
                 history = s.getString(KEY_HIST, null),
                 accent = s.getInt(KEY_ACCENT, DEFAULT_ACCENT),
                 amoled = s.getBoolean(KEY_AMOLED, false),
+                theme = s.getString(KEY_THEME, "midnight") ?: "midnight",
                 homeAll = s.getBoolean(KEY_HOME_ALL, true),
                 homeSources = s.getString(KEY_HOME_SOURCES, null),
             )
@@ -212,7 +217,7 @@ class Store(private val context: Context) {
         b.profiles.forEach { pb ->
             prefsOf(pb.profile.id).edit()
                 .putString(KEY_LIB, pb.library).putString(KEY_HIST, pb.history)
-                .putInt(KEY_ACCENT, pb.accent).putBoolean(KEY_AMOLED, pb.amoled)
+                .putInt(KEY_ACCENT, pb.accent).putBoolean(KEY_AMOLED, pb.amoled).putString(KEY_THEME, pb.theme)
                 .putBoolean(KEY_HOME_ALL, pb.homeAll).putString(KEY_HOME_SOURCES, pb.homeSources)
                 .apply()
         }
@@ -225,6 +230,7 @@ class Store(private val context: Context) {
 
     // ---------------- theme ----------------
     fun setAccent(argb: Int) { _accent.value = argb; sp.edit().putInt(KEY_ACCENT, argb).apply() }
+    fun setTheme(id: String) { _theme.value = id; sp.edit().putString(KEY_THEME, id).apply() }
     fun setAmoled(v: Boolean) { _amoled.value = v; sp.edit().putBoolean(KEY_AMOLED, v).apply() }
 
     // ---------------- home sources filter ----------------
@@ -346,6 +352,7 @@ class Store(private val context: Context) {
         private const val KEY_HIST = "history"
         private const val KEY_ACCENT = "accent"
         private const val KEY_AMOLED = "amoled"
+        private const val KEY_THEME = "theme"
         private const val KEY_HOME_ALL = "home_all"
         private const val KEY_HOME_SOURCES = "home_sources"
         const val DEFAULT_ACCENT = 0xFF8B5CF6.toInt()
