@@ -109,6 +109,7 @@ class MainActivity : ComponentActivity() {
                         Screen.Settings -> SettingsScreen(manager, store, nav)
                         Screen.Downloads -> DownloadsScreen(manager, nav)
                         Screen.ErrorLog -> ErrorLogScreen(nav)
+                        Screen.Health -> app.zemon.ui.HealthScreen(manager, nav)
                         is Screen.Web -> WebViewScreen(top.url, nav)
                     }
                 }

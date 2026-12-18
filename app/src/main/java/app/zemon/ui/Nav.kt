@@ -10,6 +10,7 @@ sealed interface Screen {
     data object Settings : Screen
     data object Downloads : Screen
     data object ErrorLog : Screen
+    data object Health : Screen
     data class Web(val url: String) : Screen
 }
 

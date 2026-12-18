@@ -53,6 +53,8 @@ object Tr {
     }
 
     private val rules: List<Pair<Regex, String>> = listOf(
+        Regex("Working: (\\d+)   Failing: (\\d+)") to "تعمل: \$1   فاشلة: \$2",
+        Regex("(\\d+) ms  ·  (\\d+) results") to "\$1 ms  ·  \$2 نتيجة",
         Regex("(\\d+) episodes") to "\$1 حلقة",
         Regex("Resume · (.*)") to "متابعة · \$1",
         Regex("Library (\\d+)") to "المكتبة \$1",
@@ -129,7 +131,7 @@ object Tr {
         // settings
         "Profiles" to "الحسابات", "Active" to "نشِط", "Add profile" to "إضافة حساب",
         "Each profile has its own library, favorites, watch history and look." to "لكل حساب مكتبته ومفضلته وسجل مشاهدته ومظهره.",
-        "Appearance" to "المظهر", "Theme" to "الثيم", "Midnight" to "منتصف الليل", "Sakura" to "ساكورا", "Desert" to "صحراء", "Snow" to "ثلج", "Forest" to "غابة", "Ocean" to "محيط", "Mocha" to "موكا", "Lavender" to "لافندر", "Accent color" to "اللون الرئيسي", "Pure black (AMOLED)" to "أسود نقي (AMOLED)",
+        "Appearance" to "المظهر", "Source health check" to "فحص صحة المصادر", "Retry failed" to "إعادة المحاولة للفاشلة", "Test all" to "فحص الكل", "No sources installed." to "لا توجد مصادر مثبتة.", "Open site" to "فتح الموقع", "Testing…" to "جارٍ الفحص…", "Waiting…" to "بانتظار الدور…", "Returned no results" to "لم يرجع نتائج", "Timed out (20s)" to "انتهت المهلة (20 ثانية)", "Theme" to "الثيم", "Midnight" to "منتصف الليل", "Sakura" to "ساكورا", "Desert" to "صحراء", "Snow" to "ثلج", "Forest" to "غابة", "Ocean" to "محيط", "Mocha" to "موكا", "Lavender" to "لافندر", "Accent color" to "اللون الرئيسي", "Pure black (AMOLED)" to "أسود نقي (AMOLED)",
         "Nothing installed yet." to "لا شيء مثبّت بعد.", "Add extension" to "إضافة إضافة", "From APK file" to "من ملف APK",
         "Open downloads" to "فتح التنزيلات", "Backup & restore" to "النسخ الاحتياطي والاستعادة",
         "Saves all profiles (library, favorites, history, look) and the extension repository URL to a file. Extensions and downloaded videos are not included." to
