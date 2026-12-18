@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import tachiyomi.core.common.preference.PreferenceStore
 import uy.kohesive.injekt.injectLazy
@@ -35,9 +36,24 @@ class ExtensionManager(private val context: Context) {
     val repoError: StateFlow<String?> = _repoError
 
     private val repoPref get() = prefs.getString("repo_url", ExtensionRepo.DEFAULT_REPO)
+    /** Stored as one string, one repository per line (keeps backups compatible). */
     var repoUrl: String
         get() = repoPref.get()
         set(value) = repoPref.set(value)
+
+    var repoUrls: List<String>
+        get() = repoUrl.lines().map { it.trim() }.filter { it.isNotBlank() }
+        set(value) { repoUrl = value.map { it.trim() }.filter { it.isNotBlank() }.distinct().joinToString("\n") }
+
+    /** Installed extensions that have a newer version in one of the repositories. */
+    val updates: StateFlow<List<AvailableExtension>> = kotlinx.coroutines.flow.combine(_installed, _available) { inst, av ->
+        val have = inst.associateBy { it.pkgName }
+        av.filter { a -> have[a.pkgName]?.let { it.versionCode < a.versionCode } == true }
+    }.stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptyList())
+
+    fun updateAll() {
+        scope.launch { updates.value.forEach { installer.install(it) } }
+    }
 
     val sources: List<AnimeSource> get() = _installed.value.flatMap { it.sources }
 
@@ -92,10 +108,21 @@ class ExtensionManager(private val context: Context) {
             _loadingRepo.value = true
             _repoError.value = null
             try {
-                _available.value = repo.fetch(repoUrl).sortedWith(compareBy({ it.lang }, { it.name.lowercase() }))
-            } catch (e: Throwable) {
-                Log.e("ExtensionManager", "repo fetch failed", e)
-                _repoError.value = e.message ?: e.javaClass.simpleName
+                val all = ArrayList<AvailableExtension>()
+                val errors = ArrayList<String>()
+                for (url in repoUrls) {
+                    try {
+                        all += repo.fetch(url)
+                    } catch (e: Throwable) {
+                        Log.e("ExtensionManager", "repo fetch failed: $url", e)
+                        app.zemon.data.logError("Repository", url, e)
+                        errors += "$url: ${e.message ?: e.javaClass.simpleName}"
+                    }
+                }
+                _available.value = all.groupBy { it.pkgName }
+                    .map { (_, v) -> v.maxBy { it.versionCode } }
+                    .sortedWith(compareBy({ it.lang }, { it.name.lowercase() }))
+                _repoError.value = errors.joinToString("\n").ifBlank { null }
             } finally {
                 _loadingRepo.value = false
             }

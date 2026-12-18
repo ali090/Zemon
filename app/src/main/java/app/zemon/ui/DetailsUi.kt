@@ -1,6 +1,10 @@
 package app.zemon.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -103,6 +107,9 @@ fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initi
     var reload by remember { mutableStateOf(0) }
     var descending by remember { mutableStateOf(true) }
     var expandDesc by remember { mutableStateOf(false) }
+    var unwatchedOnly by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    var epMenu by remember { mutableStateOf<SEpisode?>(null) }
 
     LaunchedEffect(source, reload) {
         if (source == null) return@LaunchedEffect
@@ -124,6 +131,29 @@ fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initi
     val watched = history.filter { it.sourceId == sourceId && it.animeUrl == anime.url }.associateBy { it.episodeUrl }
     val last = watched.values.maxByOrNull { it.updatedAt }
 
+    epMenu?.let { ep ->
+        val isWatched = watched[ep.url]?.finished == true
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { epMenu = null },
+            title = { Text(ep.name, maxLines = 2) },
+            text = {
+                Column {
+                    TextButton(onClick = { store.setWatched(sourceId, anime, ep, !isWatched); epMenu = null }) {
+                        Text(if (isWatched) "Mark as unwatched" else "Mark as watched")
+                    }
+                    ordered?.let { all ->
+                        TextButton(onClick = {
+                            val idx = all.indexOfFirst { it.url == ep.url }
+                            if (idx >= 0) store.setWatchedMany(sourceId, anime, all.take(idx + 1), true)
+                            epMenu = null
+                        }) { Text("Mark this and previous as watched") }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { epMenu = null }) { Text("Close") } },
+        )
+    }
+
     Column(Modifier.fillMaxSize()) {
         Bar(anime.title, nav.pop)
         val eps = ordered
@@ -137,7 +167,12 @@ fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initi
                         if (i < 0) 0 else if (last.finished && i + 1 < eps.size) i + 1 else i
                     }
                 }
-                val shown = if (descending) eps.asReversed() else eps
+                val ordered2 = if (unwatchedOnly) eps.filter { watched[it.url]?.finished != true } else eps
+                val shown = if (descending) ordered2.asReversed() else ordered2
+                fun download(list: List<SEpisode>) {
+                    if (source == null) return
+                    list.forEach { ep -> if (dEntries.none { it.id == "$sourceId|${ep.url}" && it.status != DlStatus.FAILED }) dm.enqueue(source, anime, ep) }
+                }
                 LazyColumn(Modifier.fillMaxSize()) {
                     item {
                         Row(Modifier.padding(16.dp)) {
@@ -201,7 +236,43 @@ fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initi
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text("${eps.size} episodes", style = MaterialTheme.typography.titleSmall)
-                            IconButton(onClick = { descending = !descending }) { Icon(Icons.Default.SwapVert, null) }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                androidx.compose.material3.FilterChip(
+                                    selected = unwatchedOnly, onClick = { unwatchedOnly = !unwatchedOnly },
+                                    label = { Text("Unwatched only") },
+                                )
+                                IconButton(onClick = { descending = !descending }) { Icon(Icons.Default.SwapVert, null) }
+                                Box {
+                                    IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, null) }
+                                    androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                        val unwatched = eps.filter { watched[it.url]?.finished != true }
+                                        androidx.compose.material3.DropdownMenuItem(
+                                            text = { Text("Download all") },
+                                            onClick = { menu = false; download(eps) },
+                                        )
+                                        androidx.compose.material3.DropdownMenuItem(
+                                            text = { Text("Download unwatched") },
+                                            onClick = { menu = false; download(unwatched) },
+                                        )
+                                        androidx.compose.material3.DropdownMenuItem(
+                                            text = { Text("Download next 5") },
+                                            onClick = { menu = false; download(unwatched.take(5)) },
+                                        )
+                                        androidx.compose.material3.DropdownMenuItem(
+                                            text = { Text("Download next 10") },
+                                            onClick = { menu = false; download(unwatched.take(10)) },
+                                        )
+                                        androidx.compose.material3.DropdownMenuItem(
+                                            text = { Text("Mark all as watched") },
+                                            onClick = { menu = false; store.setWatchedMany(sourceId, anime, eps, true) },
+                                        )
+                                        androidx.compose.material3.DropdownMenuItem(
+                                            text = { Text("Mark all as unwatched") },
+                                            onClick = { menu = false; store.setWatchedMany(sourceId, anime, eps, false) },
+                                        )
+                                    }
+                                }
+                            }
                         }
                         HorizontalDivider()
                     }
@@ -245,9 +316,10 @@ fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initi
                                     }
                                 }
                             },
-                            modifier = Modifier.clickable {
-                                nav.push(Screen.Watch(sourceId, anime, eps, eps.indexOf(ep).coerceAtLeast(0)))
-                            },
+                            modifier = Modifier.combinedClickable(
+                                onLongClick = { epMenu = ep },
+                                onClick = { nav.push(Screen.Watch(sourceId, anime, eps, eps.indexOf(ep).coerceAtLeast(0))) },
+                            ),
                         )
                     }
                 }

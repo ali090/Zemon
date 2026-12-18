@@ -71,6 +71,8 @@ object Tr {
         Regex("Done · (\\d+) sources with results") to "تم · \$1 مصدر فيه نتائج",
         Regex("(\\d+) videos") to "\$1 فيديو",
         Regex("Volume (\\d+)%") to "الصوت \$1%",
+        Regex("Updates available \\((\\d+)\\)") to "تحديثات متاحة (\$1)",
+        Regex("Subtitle size (\\d+)%") to "حجم الترجمة \$1%",
         Regex("Brightness (\\d+)%") to "السطوع \$1%",
         Regex("Skip (.*)") to "تخطي \$1",
         Regex("Hoster (\\d+)") to "المضيف \$1",
@@ -146,6 +148,14 @@ object Tr {
         // error log / webview
         "No errors recorded." to "لا توجد أخطاء مسجّلة.", "Clear" to "مسح", "Copy all" to "نسخ الكل",
         "Verification" to "التحقق", "Solve the check on the page, then press Done and retry." to "أكمل التحقق في الصفحة ثم اضغط تم وأعد المحاولة.",
-        "Backup saved" to "تم حفظ النسخة الاحتياطية", "Restored" to "تمت الاستعادة", "History cleared" to "تم مسح السجل", "Picture in picture" to "صورة داخل صورة", "Installed" to "مثبّتة", "Install failed" to "فشل التثبيت",
+        "Backup saved" to "تم حفظ النسخة الاحتياطية", "Restored" to "تمت الاستعادة", "History cleared" to "تم مسح السجل", "Repositories" to "المستودعات", "Remove" to "إزالة", "Add repository URL" to "أضف رابط مستودع", "Update all" to "تحديث الكل",
+        "Filters" to "الفلاتر", "Apply" to "تطبيق", "Reset" to "إعادة ضبط", "Unwatched only" to "غير المشاهَد فقط",
+        "Download all" to "تنزيل الكل", "Download unwatched" to "تنزيل غير المشاهَد", "Download next 5" to "تنزيل التالي 5", "Download next 10" to "تنزيل التالي 10",
+        "Mark all as watched" to "تعليم الكل كمشاهَد", "Mark all as unwatched" to "تعليم الكل كغير مشاهَد",
+        "Mark as watched" to "تعليم كمشاهَد", "Mark as unwatched" to "تعليم كغير مشاهَد", "Mark this and previous as watched" to "تعليم هذه وما قبلها كمشاهَدة",
+        "Lock screen" to "قفل الشاشة", "Fit" to "ملائم", "Zoom" to "تكبير", "Stretch" to "تمديد", "Sleep timer" to "مؤقّت النوم",
+        "15 min" to "15 دقيقة", "30 min" to "30 دقيقة", "45 min" to "45 دقيقة", "60 min" to "60 دقيقة", "End of episode" to "نهاية الحلقة",
+        "Add subtitle file (SRT / VTT / ASS)" to "إضافة ملف ترجمة (SRT / VTT / ASS)", "Sleep timer: paused" to "مؤقّت النوم: تم الإيقاف",
+        "Picture in picture" to "صورة داخل صورة", "Installed" to "مثبّتة", "Install failed" to "فشل التثبيت",
     )
 }

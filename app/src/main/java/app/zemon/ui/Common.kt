@@ -33,8 +33,9 @@ fun ErrorText(message: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun Bar(title: String, onBack: () -> Unit) {
+fun Bar(title: String, onBack: () -> Unit, actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}) {
     TopAppBar(
+        actions = actions,
         title = { Text(title, maxLines = 1) },
         navigationIcon = {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) }

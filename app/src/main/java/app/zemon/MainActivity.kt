@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity() {
             val accent by store.accent.collectAsState()
             val amoled by store.amoled.collectAsState()
             val lang by store.lang.collectAsState()
+            val updates by manager.updates.collectAsState()
             ZemonTheme(accent, amoled, lang) {
                 var tab by remember { mutableIntStateOf(0) }
                 var stack by remember { mutableStateOf(listOf<Screen>()) }
@@ -81,7 +82,15 @@ class MainActivity : ComponentActivity() {
                                     NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Home") })
                                     NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.Explore, null) }, label = { Text("Browse") })
                                     NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.VideoLibrary, null) }, label = { Text("Library") })
-                                    NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.Extension, null) }, label = { Text("Extensions") })
+                                    NavigationBarItem(
+                                        selected = tab == 3, onClick = { tab = 3 },
+                                        icon = {
+                                            androidx.compose.material3.BadgedBox(badge = {
+                                                if (updates.isNotEmpty()) androidx.compose.material3.Badge { androidx.compose.material3.Text("${updates.size}") }
+                                            }) { Icon(Icons.Default.Extension, null) }
+                                        },
+                                        label = { Text("Extensions") },
+                                    )
                                 }
                             },
                         ) { pad ->

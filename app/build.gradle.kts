@@ -66,6 +66,7 @@ dependencies {
     implementation("com.github.mihonapp:injekt:91edab2317")
     implementation("io.reactivex:rxjava:1.3.8")
     implementation("androidx.preference:preference-ktx:1.2.1")
+    implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.squareup.logcat:logcat:0.1")
     implementation("app.cash.quickjs:quickjs-android:0.9.2")
     implementation("org.nanohttpd:nanohttpd:2.3.1")

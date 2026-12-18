@@ -31,12 +31,15 @@ import app.zemon.ext.InstallState
 
 @Composable
 fun ExtensionsTab(manager: ExtensionManager, modifier: Modifier) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val installed by manager.installed.collectAsState()
     val available by manager.available.collectAsState()
     val states by manager.installer.states.collectAsState()
     val loading by manager.loadingRepo.collectAsState()
     val repoError by manager.repoError.collectAsState()
-    var repo by remember { mutableStateOf(manager.repoUrl) }
+    val updates by manager.updates.collectAsState()
+    var repos by remember { mutableStateOf(manager.repoUrls) }
+    var repo by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("") }
 
     val installedPkgs = installed.associateBy { it.pkgName }
@@ -47,18 +50,51 @@ fun ExtensionsTab(manager: ExtensionManager, modifier: Modifier) {
     LazyColumn(modifier.fillMaxSize()) {
         item {
             Column(Modifier.padding(12.dp)) {
+                Text("Repositories", style = MaterialTheme.typography.titleSmall)
+                repos.forEach { r ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        androidx.compose.material3.Text(r, Modifier.weight(1f), maxLines = 2, style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = {
+                            repos = repos - r
+                            manager.repoUrls = repos
+                            manager.refreshAvailable()
+                        }) { Text("Remove") }
+                    }
+                }
                 OutlinedTextField(
-                    value = repo, onValueChange = { repo = it }, label = { Text("Repository URL") },
-                    modifier = Modifier.fillMaxWidth(),
+                    value = repo, onValueChange = { repo = it }, label = { Text("Add repository URL") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
                 )
                 Row {
-                    Button(onClick = { manager.repoUrl = repo.trim(); manager.refreshAvailable() }) { Text("Load repo") }
+                    Button(onClick = {
+                        if (repo.isNotBlank()) { repos = (repos + repo.trim()).distinct(); manager.repoUrls = repos; repo = "" }
+                        manager.refreshAvailable()
+                    }) { Text("Load repo") }
                     OutlinedButton(onClick = { manager.reloadInstalled() }, modifier = Modifier.padding(start = 8.dp)) {
                         Text("Reload installed")
                     }
                 }
                 repoError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 if (loading) Text("Loading…")
+            }
+        }
+        if (updates.isNotEmpty()) {
+            item {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    Text("Updates available (${updates.size})", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    Button(onClick = { manager.updateAll() }) { Text("Update all") }
+                }
+            }
+            items(updates, key = { "u" + it.pkgName }) { ext ->
+                val have = installedPkgs[ext.pkgName]
+                ListItem(
+                    headlineContent = { androidx.compose.material3.Text(ext.name) },
+                    supportingContent = { androidx.compose.material3.Text("v${have?.versionName} → v${ext.versionName}") },
+                    trailingContent = { TextButton(onClick = { manager.install(ext) }) { Text("Update") } },
+                )
             }
         }
         item { Text("Installed (${installed.size})", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(12.dp)) }
@@ -69,7 +105,15 @@ fun ExtensionsTab(manager: ExtensionManager, modifier: Modifier) {
                 },
                 headlineContent = { Text(ext.name) },
                 supportingContent = { Text("${ext.lang} • v${ext.versionName} • ${ext.sources.size} sources") },
-                trailingContent = { TextButton(onClick = { manager.uninstall(ext.pkgName) }) { Text("Uninstall") } },
+                trailingContent = {
+                    Row {
+                        val cfg = ext.sources.firstOrNull { app.zemon.SourcePrefsActivity.isConfigurable(it) }
+                        if (cfg != null) {
+                            TextButton(onClick = { app.zemon.SourcePrefsActivity.open(ctx, cfg.id) }) { Text("Settings") }
+                        }
+                        TextButton(onClick = { manager.uninstall(ext.pkgName) }) { Text("Uninstall") }
+                    }
+                },
             )
         }
         item {

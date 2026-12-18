@@ -40,9 +40,10 @@ data class HistoryEntry(
     val positionMs: Long = 0,
     val durationMs: Long = 0,
     val updatedAt: Long = System.currentTimeMillis(),
+    val watched: Boolean = false,
 ) {
     val fraction: Float get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
-    val finished: Boolean get() = fraction > 0.93f
+    val finished: Boolean get() = watched || fraction > 0.93f
     fun toAnime(): SAnime = SAnime.create().also {
         it.url = animeUrl
         it.title = animeTitle
@@ -271,6 +272,60 @@ class Store(private val context: Context) {
     }
 
     fun clearHistory() = saveHist(emptyList())
+
+    /** Manual "mark as watched / unwatched" for one episode. */
+    fun setWatched(sourceId: Long, anime: SAnime, episode: SEpisode, watched: Boolean) {
+        val rest = _history.value.filterNot {
+            it.sourceId == sourceId && it.animeUrl == anime.url && it.episodeUrl == episode.url
+        }
+        saveHist(
+            if (watched) {
+                rest + HistoryEntry(
+                    sourceId, anime.url, anime.title, anime.thumbnail_url, episode.url, episode.name,
+                    positionMs = 0, durationMs = 0, watched = true,
+                )
+            } else {
+                rest
+            },
+        )
+    }
+
+    fun setWatchedMany(sourceId: Long, anime: SAnime, episodes: List<SEpisode>, watched: Boolean) {
+        val urls = episodes.map { it.url }.toSet()
+        val rest = _history.value.filterNot { it.sourceId == sourceId && it.animeUrl == anime.url && it.episodeUrl in urls }
+        saveHist(
+            if (watched) {
+                rest + episodes.map {
+                    HistoryEntry(sourceId, anime.url, anime.title, anime.thumbnail_url, it.url, it.name, 0, 0, watched = true)
+                }
+            } else {
+                rest
+            },
+        )
+    }
+
+    // ---- search history (global, shared by all profiles)
+    private val _searches = MutableStateFlow(
+        meta.getString("searches", "")!!.split('\n').filter { it.isNotBlank() },
+    )
+    val searches: StateFlow<List<String>> = _searches
+
+    fun addSearch(q: String) {
+        val t = q.trim()
+        if (t.isBlank()) return
+        _searches.value = (listOf(t) + _searches.value.filterNot { it.equals(t, true) }).take(15)
+        meta.edit().putString("searches", _searches.value.joinToString("\n")).apply()
+    }
+
+    fun removeSearch(q: String) {
+        _searches.value = _searches.value.filterNot { it == q }
+        meta.edit().putString("searches", _searches.value.joinToString("\n")).apply()
+    }
+
+    fun clearSearches() {
+        _searches.value = emptyList()
+        meta.edit().remove("searches").apply()
+    }
 
     /** One entry per anime: the most recently watched, if not finished. */
     fun continueWatching(): List<HistoryEntry> =

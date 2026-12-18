@@ -27,6 +27,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ClosedCaption
@@ -118,6 +121,14 @@ private fun fmt(ms: Long): String {
     return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%02d:%02d".format(m, sec)
 }
 
+/** Hosters (and the first hoster's videos) of the next episode, fetched while the current one finishes. */
+object PreloadCache {
+    val hosters = java.util.concurrent.ConcurrentHashMap<String, List<Hoster>>()
+    val firstVideos = java.util.concurrent.ConcurrentHashMap<String, List<Video>>()
+}
+
+private data class ExtSub(val uri: Uri, val mime: String, val label: String)
+
 @Composable
 fun WatchScreen(
     manager: ExtensionManager,
@@ -171,6 +182,7 @@ fun WatchScreen(
                     episode = episodes[index],
                     hasPrev = index > 0,
                     hasNext = index < episodes.size - 1,
+                    nextEpisode = episodes.getOrNull(index + 1),
                     onPrev = { index-- },
                     onNext = { index++ },
                     onBack = nav.pop,
@@ -189,6 +201,7 @@ private fun EpisodePlayer(
     episode: SEpisode,
     hasPrev: Boolean,
     hasNext: Boolean,
+    nextEpisode: SEpisode?,
     onPrev: () -> Unit,
     onNext: () -> Unit,
     onBack: () -> Unit,
@@ -227,7 +240,8 @@ private fun EpisodePlayer(
         pending++
         hosterErrors.remove(i)
         try {
-            val vids = gate.withPermit { withContext(Dispatchers.IO) { EpisodeLoader.getVideos(source, h) } }
+            val cached = if (i == 0) PreloadCache.firstVideos.remove("${source.id}|${episode.url}") else null
+            val vids = cached ?: gate.withPermit { withContext(Dispatchers.IO) { EpisodeLoader.getVideos(source, h) } }
             videosByHoster[i] = vids
             if (current == null && vids.isNotEmpty()) {
                 val v = vids.firstOrNull { it.preferred } ?: vids.first()
@@ -245,7 +259,8 @@ private fun EpisodePlayer(
     LaunchedEffect(Unit) {
         if (localFile != null) return@LaunchedEffect
         try {
-            val hs = withContext(Dispatchers.IO) { EpisodeLoader.getHosters(episode, source) }
+            val hs = PreloadCache.hosters.remove("${source.id}|${episode.url}")
+                ?: withContext(Dispatchers.IO) { EpisodeLoader.getHosters(episode, source) }
             hosters = hs
             hs.forEachIndexed { i, h -> if (!h.lazy) launch { loadHoster(i, h) } }
         } catch (e: Throwable) {
@@ -256,7 +271,8 @@ private fun EpisodePlayer(
     }
 
     // ---------- the player ----------
-    val built = remember(current) { current?.let { v -> runCatching { buildPlayer(ctx, network, v, resumeMs) } } }
+    val extSubs = remember { mutableStateListOf<ExtSub>() }
+    val built = remember(current, extSubs.size) { current?.let { v -> runCatching { buildPlayer(ctx, network, v, resumeMs, extSubs.toList()) } } }
     val player = built?.getOrNull()
     val buildError = built?.exceptionOrNull()?.readable()
     var playing by remember(player) { mutableStateOf(false) }
@@ -316,7 +332,7 @@ private fun EpisodePlayer(
     LaunchedEffect(ended) {
         if (ended) {
             store.saveProgress(source.id, anime, episode, duration, duration)
-            if (hasNext) onNext()
+            if (sleepEnd) { sleepEnd = false } else if (hasNext) onNext()
         }
     }
 
@@ -330,6 +346,68 @@ private fun EpisodePlayer(
     var showSubs by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
     var dragPos by remember { mutableFloatStateOf(0f) }
+    var locked by remember { mutableStateOf(false) }
+    var resizeIdx by remember { mutableIntStateOf(0) }
+    var subScale by remember { mutableFloatStateOf(1f) }
+    var moreMenu by remember { mutableStateOf(false) }
+    var showSleep by remember { mutableStateOf(false) }
+    var sleepEnd by remember { mutableStateOf(false) }
+    var sleepAt by remember { mutableLongStateOf(0L) }
+    val resizeModes = remember {
+        listOf(
+            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT,
+            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
+            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL,
+        )
+    }
+    val subPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val name = runCatching {
+                ctx.contentResolver.query(uri, null, null, null, null)?.use { c ->
+                    val idx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                    if (c.moveToFirst() && idx >= 0) c.getString(idx) else null
+                }
+            }.getOrNull() ?: uri.lastPathSegment.orEmpty()
+            val mime = when {
+                name.endsWith(".srt", true) -> MimeTypes.APPLICATION_SUBRIP
+                name.endsWith(".ass", true) || name.endsWith(".ssa", true) -> MimeTypes.TEXT_SSA
+                else -> MimeTypes.TEXT_VTT
+            }
+            playerRef?.let { resumeMs = it.currentPosition }
+            extSubs.add(ExtSub(uri, mime, name))
+        }
+    }
+
+    // sleep timer
+    LaunchedEffect(sleepAt) {
+        if (sleepAt > 0) {
+            delay((sleepAt - System.currentTimeMillis()).coerceAtLeast(0))
+            player?.pause()
+            sleepAt = 0
+            hud = "Sleep timer: paused"; hudTick++
+        }
+    }
+
+    // warm up the next episode once this one is almost over
+    var preloaded by remember(player) { mutableStateOf(false) }
+    LaunchedEffect(position, duration) {
+        val next = nextEpisode
+        if (!preloaded && next != null && duration > 0 && position > duration * 0.85 && localFile == null) {
+            preloaded = true
+            if (downloads.localFile(source.id, next.url) == null) {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        val key = "${source.id}|${next.url}"
+                        val hs = EpisodeLoader.getHosters(next, source)
+                        PreloadCache.hosters[key] = hs
+                        hs.firstOrNull()?.takeIf { !it.lazy }?.let { PreloadCache.firstVideos[key] = EpisodeLoader.getVideos(source, it) }
+                    }
+                }
+            }
+        }
+    }
 
     LaunchedEffect(controls, touchTick, playing, dragging) {
         if (controls && playing && !dragging) {
@@ -368,7 +446,11 @@ private fun EpisodePlayer(
                     setBackgroundColor(android.graphics.Color.BLACK)
                 }
             },
-            update = { it.player = player },
+            update = {
+                it.player = player
+                it.resizeMode = resizeModes[resizeIdx]
+                it.subtitleView?.setFractionalTextSize(androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * subScale)
+            },
             modifier = Modifier.fillMaxSize(),
         )
 
@@ -376,7 +458,11 @@ private fun EpisodePlayer(
         Box(
             Modifier
                 .fillMaxSize()
-                .pointerInput(player) {
+                .pointerInput(player, locked) {
+                    if (locked) {
+                        detectTapGestures(onTap = { controls = !controls; touchTick++ })
+                        return@pointerInput
+                    }
                     var held = false
                     detectTapGestures(
                         onPress = {
@@ -399,7 +485,8 @@ private fun EpisodePlayer(
                         },
                     )
                 }
-                .pointerInput(Unit) {
+                .pointerInput(locked) {
+                    if (locked) return@pointerInput
                     var right = false
                     detectVerticalDragGestures(
                         onDragStart = { right = it.x > size.width / 2f },
@@ -421,7 +508,8 @@ private fun EpisodePlayer(
                         },
                     )
                 }
-                .pointerInput(player) {
+                .pointerInput(player, locked) {
+                    if (locked) return@pointerInput
                     var acc = 0f
                     detectHorizontalDragGestures(
                         onDragStart = { acc = 0f },
@@ -490,8 +578,18 @@ private fun EpisodePlayer(
             ) { Text("Skip ${skip.name.ifBlank { "intro" }}", color = Color.White) }
         }
 
+        // unlock button while the screen is locked
+        AnimatedVisibility(visible = locked && controls && !PlayerState.inPip, enter = fadeIn(), exit = fadeOut()) {
+            Box(Modifier.fillMaxSize()) {
+                IconButton(
+                    onClick = { locked = false; touchTick++ },
+                    modifier = Modifier.align(Alignment.CenterStart).padding(start = 24.dp).background(Color(0x99000000), androidx.compose.foundation.shape.CircleShape),
+                ) { Icon(Icons.Default.LockOpen, null, tint = Color.White) }
+            }
+        }
+
         // controls
-        AnimatedVisibility(visible = (controls || statusText != null) && !PlayerState.inPip, enter = fadeIn(), exit = fadeOut()) {
+        AnimatedVisibility(visible = (controls || statusText != null) && !PlayerState.inPip && !locked, enter = fadeIn(), exit = fadeOut()) {
             Box(Modifier.fillMaxSize()) {
                 Row(
                     Modifier
@@ -513,6 +611,23 @@ private fun EpisodePlayer(
                     IconButton(onClick = { showSubs = true; touchTick++ }) { Icon(Icons.Default.ClosedCaption, null, tint = Color.White) }
                     IconButton(onClick = { showSpeed = true; touchTick++ }) { Icon(Icons.Default.Speed, null, tint = Color.White) }
                     IconButton(onClick = { showSources = true; touchTick++ }) { Icon(Icons.Default.VideoSettings, null, tint = Color.White) }
+                    Box {
+                        IconButton(onClick = { moreMenu = true; touchTick++ }) { Icon(Icons.Default.MoreVert, null, tint = Color.White) }
+                        androidx.compose.material3.DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("Lock screen") },
+                                onClick = { moreMenu = false; locked = true; controls = false },
+                            )
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(listOf("Fit", "Zoom", "Stretch")[resizeIdx]) },
+                                onClick = { moreMenu = false; resizeIdx = (resizeIdx + 1) % resizeModes.size },
+                            )
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("Sleep timer") },
+                                onClick = { moreMenu = false; showSleep = true },
+                            )
+                        }
+                    }
                 }
 
                 Row(
@@ -582,6 +697,29 @@ private fun EpisodePlayer(
         )
     }
 
+    if (showSleep) {
+        AlertDialog(
+            onDismissRequest = { showSleep = false },
+            confirmButton = { TextButton(onClick = { showSleep = false }) { Text("Close") } },
+            title = { Text("Sleep timer") },
+            text = {
+                Column {
+                    listOf(0 to "Off", 15 to "15 min", 30 to "30 min", 45 to "45 min", 60 to "60 min", -1 to "End of episode").forEach { (m, label) ->
+                        ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            headlineContent = { Text(label) },
+                            modifier = Modifier.clickable {
+                                sleepAt = if (m > 0) System.currentTimeMillis() + m * 60_000L else 0L
+                                sleepEnd = m < 0
+                                showSleep = false
+                            },
+                        )
+                    }
+                }
+            },
+        )
+    }
+
     if (showSubs) {
         val textGroups = tracks?.groups.orEmpty().filter { it.type == C.TRACK_TYPE_TEXT }
         AlertDialog(
@@ -590,6 +728,26 @@ private fun EpisodePlayer(
             title = { Text("Subtitles") },
             text = {
                 LazyColumn {
+                    item {
+                        ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            headlineContent = { Text("Add subtitle file (SRT / VTT / ASS)") },
+                            modifier = Modifier.clickable { showSubs = false; subPicker.launch(arrayOf("*/*")) },
+                        )
+                    }
+                    item {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("Subtitle size ${(subScale * 100).toInt()}%")
+                            Row {
+                                TextButton(onClick = { subScale = (subScale - 0.15f).coerceAtLeast(0.5f) }) { Text("−") }
+                                TextButton(onClick = { subScale = (subScale + 0.15f).coerceAtMost(2.5f) }) { Text("+") }
+                            }
+                        }
+                    }
                     item {
                         ListItem(
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -682,7 +840,7 @@ private fun EpisodePlayer(
     }
 }
 
-private fun buildPlayer(ctx: Context, network: NetworkHelper, video: Video, startMs: Long): ExoPlayer {
+private fun buildPlayer(ctx: Context, network: NetworkHelper, video: Video, startMs: Long, extra: List<ExtSub>): ExoPlayer {
     val headerMap = video.headers?.let { h -> h.names().associateWith { n -> h[n].orEmpty() } }.orEmpty()
     val ua = headerMap.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value
         ?: network.defaultUserAgentProvider()
@@ -703,10 +861,14 @@ private fun buildPlayer(ctx: Context, network: NetworkHelper, video: Video, star
         MediaItem.SubtitleConfiguration.Builder(Uri.parse(it.url))
             .setMimeType(mime).setLanguage(it.lang).setLabel(it.lang).build()
     }
+    val external = extra.map {
+        MediaItem.SubtitleConfiguration.Builder(it.uri)
+            .setMimeType(it.mime).setLabel(it.label).setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()
+    }
     val item = MediaItem.Builder()
         .setUri(video.videoUrl)
         .apply { if (video.videoUrl.contains(".m3u8", true)) setMimeType(MimeTypes.APPLICATION_M3U8) }
-        .setSubtitleConfigurations(subs)
+        .setSubtitleConfigurations(external + subs)
         .build()
     return ExoPlayer.Builder(ctx)
         .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))

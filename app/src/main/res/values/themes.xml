@@ -4,4 +4,10 @@
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_foreground</item>
         <item name="postSplashScreenTheme">@android:style/Theme.Material.NoActionBar</item>
     </style>
+    <style name="Theme.Zemon.Prefs" parent="Theme.AppCompat">
+        <item name="colorPrimary">#16161D</item>
+        <item name="colorPrimaryDark">#0E0E13</item>
+        <item name="colorAccent">#7C5CFF</item>
+        <item name="android:windowBackground">#0E0E13</item>
+    </style>
 </resources>

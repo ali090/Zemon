@@ -132,8 +132,13 @@ class DownloadManager(private val context: Context) {
                     val video = resolve(source, episode)
                     val file = target(id, video)
                     file.parentFile?.mkdirs()
-                    if (video.videoUrl.contains(".m3u8", true)) downloadHls(video, file, id) else downloadDirect(video, file, id)
-                    mutate(id) { it.copy(status = DlStatus.DONE, filePath = file.absolutePath, sizeBytes = file.length(), error = null) }
+                    val written = if (video.videoUrl.contains(".m3u8", true)) {
+                        downloadHls(video, file, id)
+                    } else {
+                        downloadDirect(video, file, id)
+                        file
+                    }
+                    mutate(id) { it.copy(status = DlStatus.DONE, filePath = written.absolutePath, sizeBytes = written.length(), error = null) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
@@ -216,7 +221,21 @@ class DownloadManager(private val context: Context) {
 
     private fun resolveUrl(base: String, ref: String) = URI(base).resolve(ref).toString()
 
-    private suspend fun downloadHls(video: Video, file: File, id: String) {
+    private class HlsSegment(val url: String, val keyUri: String?, val iv: ByteArray?, val seqNo: Long)
+
+    private fun hexIv(hex: String): ByteArray {
+        val h = hex.removePrefix("0x").removePrefix("0X").padStart(32, '0')
+        return ByteArray(16) { h.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+    }
+
+    private fun seqIv(seq: Long): ByteArray {
+        val b = ByteArray(16)
+        for (k in 0 until 8) b[15 - k] = (seq shr (8 * k)).toByte()
+        return b
+    }
+
+    /** Returns the file that was written (renamed to .mp4 for fragmented-MP4 playlists). */
+    private suspend fun downloadHls(video: Video, file: File, id: String): File {
         var url = video.videoUrl
         var body = text(url, video.headers)
         if (body.contains("#EXT-X-STREAM-INF")) {
@@ -235,18 +254,63 @@ class DownloadManager(private val context: Context) {
             url = resolveUrl(url, chosen)
             body = text(url, video.headers)
         }
-        if (Regex("#EXT-X-KEY:.*METHOD=(?!NONE)").containsMatchIn(body)) throw IllegalStateException("Encrypted HLS is not supported for download")
-        if (body.contains("#EXT-X-MAP")) throw IllegalStateException("fMP4 HLS is not supported for download")
-        val segments = body.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.map { resolveUrl(url, it) }
+
+        // parse segments, tracking the current key (AES-128) and init segment (fMP4)
+        var seq = Regex("#EXT-X-MEDIA-SEQUENCE:(\\d+)").find(body)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+        var keyUri: String? = null
+        var keyIv: ByteArray? = null
+        var mapUrl: String? = null
+        val segments = ArrayList<HlsSegment>()
+        for (raw in body.lines()) {
+            val line = raw.trim()
+            when {
+                line.startsWith("#EXT-X-KEY:") -> {
+                    val method = Regex("METHOD=([A-Za-z0-9-]+)").find(line)?.groupValues?.get(1) ?: "NONE"
+                    when (method) {
+                        "NONE" -> { keyUri = null; keyIv = null }
+                        "AES-128" -> {
+                            val u = Regex("URI=\"([^\"]+)\"").find(line)?.groupValues?.get(1)
+                                ?: throw IllegalStateException("AES-128 key without URI")
+                            keyUri = resolveUrl(url, u)
+                            keyIv = Regex("IV=(0[xX][0-9A-Fa-f]+)").find(line)?.groupValues?.get(1)?.let { hexIv(it) }
+                        }
+                        else -> throw IllegalStateException("HLS encryption $method is not supported for download")
+                    }
+                }
+                line.startsWith("#EXT-X-MAP:") -> {
+                    val u = Regex("URI=\"([^\"]+)\"").find(line)?.groupValues?.get(1)
+                    if (u != null) mapUrl = resolveUrl(url, u)
+                }
+                line.isNotEmpty() && !line.startsWith("#") ->
+                    segments += HlsSegment(resolveUrl(url, line), keyUri, keyIv, seq++)
+            }
+        }
         if (segments.isEmpty()) throw IllegalStateException("No segments in playlist")
-        file.outputStream().use { out ->
+
+        val outFile = if (mapUrl != null) File(file.parentFile, file.nameWithoutExtension + ".mp4") else file
+        val keys = HashMap<String, ByteArray>()
+        suspend fun bytes(u: String): ByteArray =
+            network.client.newCall(requestOf(u, video.headers)).awaitSuccess().use { it.body.bytes() }
+
+        outFile.outputStream().use { out ->
+            mapUrl?.let { out.write(bytes(it)) }
             segments.forEachIndexed { i, seg ->
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                network.client.newCall(requestOf(seg, video.headers)).awaitSuccess().use { r ->
-                    r.body.byteStream().copyTo(out)
+                var data = bytes(seg.url)
+                if (seg.keyUri != null) {
+                    val key = keys.getOrPut(seg.keyUri) { bytes(seg.keyUri) }
+                    val cipher = javax.crypto.Cipher.getInstance("AES/CBC/PKCS5Padding")
+                    cipher.init(
+                        javax.crypto.Cipher.DECRYPT_MODE,
+                        javax.crypto.spec.SecretKeySpec(key, "AES"),
+                        javax.crypto.spec.IvParameterSpec(seg.iv ?: seqIv(seg.seqNo)),
+                    )
+                    data = cipher.doFinal(data)
                 }
+                out.write(data)
                 _progress.update { it + (id to (i + 1).toFloat() / segments.size) }
             }
         }
+        return outFile
     }
 }

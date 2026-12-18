@@ -1,6 +1,12 @@
 package app.zemon.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -45,6 +51,8 @@ import kotlinx.coroutines.withContext
 /** Browse tab: global search across every installed source + the source list. */
 @Composable
 fun BrowseTab(manager: ExtensionManager, modifier: Modifier, nav: Nav) {
+    val store = remember { uy.kohesive.injekt.Injekt.get<app.zemon.data.Store>() }
+    val searches by store.searches.collectAsState()
     val installed by manager.installed.collectAsState()
     val sources = installed.flatMap { ext -> ext.sources.map { ext to it } }
     var text by remember { mutableStateOf("") }
@@ -57,9 +65,39 @@ fun BrowseTab(manager: ExtensionManager, modifier: Modifier, nav: Nav) {
             placeholder = { Text("Search all sources") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { query = text.trim() }),
+            keyboardActions = KeyboardActions(onSearch = { query = text.trim(); store.addSearch(query) }),
             modifier = Modifier.fillMaxWidth().padding(12.dp),
         )
+        // history / suggestions while typing
+        if (query.isBlank() && searches.isNotEmpty()) {
+            val shown = searches.filter { text.isBlank() || it.contains(text, true) }.take(8)
+            if (shown.isNotEmpty()) {
+                androidx.compose.foundation.layout.Row(
+                    Modifier.padding(horizontal = 12.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                ) {
+                    androidx.compose.foundation.lazy.LazyRow(
+                        Modifier.weight(1f),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+                    ) {
+                        items(shown, key = { "s$it" }) { s ->
+                            androidx.compose.material3.InputChip(
+                                selected = false,
+                                onClick = { text = s; query = s; store.addSearch(s) },
+                                label = { androidx.compose.material3.Text(s) },
+                                trailingIcon = {
+                                    androidx.compose.material3.Icon(
+                                        androidx.compose.material.icons.Icons.Default.Close, null,
+                                        Modifier.size(16.dp).clickable { store.removeSearch(s) },
+                                    )
+                                },
+                            )
+                        }
+                    }
+                    TextButton(onClick = { store.clearSearches() }) { Text("Clear") }
+                }
+            }
+        }
         if (query.isNotBlank()) {
             GlobalSearch(sources.map { it.second }, query, nav)
         } else if (sources.isEmpty()) {
@@ -146,6 +184,11 @@ fun SourceScreen(manager: ExtensionManager, sourceId: Long, initialQuery: String
     var queryText by remember { mutableStateOf(initialQuery) }
     var query by remember { mutableStateOf(initialQuery) }
     var reloadTick by remember { mutableStateOf(0) }
+    var filters by remember(source) { mutableStateOf(runCatching { source.getFilterList() }.getOrDefault(AnimeFilterList())) }
+    var useFilters by remember { mutableStateOf(false) }
+    var showFilters by remember { mutableStateOf(false) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val store = remember { uy.kohesive.injekt.Injekt.get<app.zemon.data.Store>() }
 
     suspend fun loadPage() {
         if (loading) return
@@ -154,7 +197,7 @@ fun SourceScreen(manager: ExtensionManager, sourceId: Long, initialQuery: String
         try {
             val result = withContext(Dispatchers.IO) {
                 when {
-                    query.isNotBlank() -> source.getSearchAnime(page, query, AnimeFilterList())
+                    query.isNotBlank() || useFilters -> source.getSearchAnime(page, query, filters)
                     latest -> source.getLatestUpdates(page)
                     else -> source.getPopularAnime(page)
                 }
@@ -177,24 +220,43 @@ fun SourceScreen(manager: ExtensionManager, sourceId: Long, initialQuery: String
     }
 
     Column(Modifier.fillMaxSize()) {
-        Bar(source.name, nav.pop)
+        Bar(source.name, nav.pop) {
+            if (filters.isNotEmpty()) {
+                androidx.compose.material3.IconButton(onClick = { showFilters = true }) {
+                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Default.FilterList, null)
+                }
+            }
+            if (app.zemon.SourcePrefsActivity.isConfigurable(source)) {
+                androidx.compose.material3.IconButton(onClick = { app.zemon.SourcePrefsActivity.open(ctx, sourceId) }) {
+                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Default.Settings, null)
+                }
+            }
+        }
         OutlinedTextField(
             value = queryText,
             onValueChange = { queryText = it },
             placeholder = { Text("Search") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { query = queryText.trim() }),
+            keyboardActions = KeyboardActions(onSearch = { query = queryText.trim(); store.addSearch(query) }),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
         )
         Row(Modifier.padding(horizontal = 12.dp)) {
-            FilterChip(selected = !latest && query.isBlank(), onClick = { latest = false; query = ""; queryText = "" }, label = { Text("Popular") })
+            FilterChip(selected = !latest && query.isBlank() && !useFilters, onClick = { latest = false; useFilters = false; query = ""; queryText = ""; reloadTick++ }, label = { Text("Popular") })
             if (source.supportsLatest) {
                 FilterChip(
-                    selected = latest && query.isBlank(), onClick = { latest = true; query = ""; queryText = "" },
+                    selected = latest && query.isBlank() && !useFilters, onClick = { latest = true; useFilters = false; query = ""; queryText = ""; reloadTick++ },
                     label = { Text("Latest") }, modifier = Modifier.padding(start = 8.dp),
                 )
             }
+        }
+        if (showFilters) {
+            FilterDialog(
+                filters = filters,
+                onApply = { useFilters = true; showFilters = false; reloadTick++ },
+                onReset = { filters = runCatching { source.getFilterList() }.getOrDefault(AnimeFilterList()); useFilters = false; showFilters = false; reloadTick++ },
+                onDismiss = { showFilters = false },
+            )
         }
         error?.let { e ->
             if (items.isEmpty()) ErrorWithActions(e, source, nav) { reloadTick++ }
