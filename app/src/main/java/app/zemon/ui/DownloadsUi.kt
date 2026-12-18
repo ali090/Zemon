@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
@@ -69,8 +70,9 @@ fun DownloadsScreen(manager: ExtensionManager, nav: Nav) {
                                     when (e.status) {
                                         DlStatus.DONE -> "${e.episodeName} · ${formatBytes(e.sizeBytes)}"
                                         DlStatus.FAILED -> "${e.episodeName} · ${e.error ?: "Failed"}"
-                                        DlStatus.QUEUED -> "${e.episodeName} · queued"
+                                        DlStatus.QUEUED -> "${e.episodeName} · ${e.error ?: "queued"}"
                                         DlStatus.DOWNLOADING -> "${e.episodeName} · downloading"
+                                        DlStatus.PAUSED -> "${e.episodeName} · paused"
                                     },
                                     maxLines = 2,
                                     color = if (e.status == DlStatus.FAILED) MaterialTheme.colorScheme.error else Color.Unspecified,
@@ -89,12 +91,17 @@ fun DownloadsScreen(manager: ExtensionManager, nav: Nav) {
                                         nav.push(Screen.Watch(e.sourceId, e.toAnime(), listOf(e.toEpisode()), 0))
                                     }) { Icon(Icons.Default.PlayArrow, null) }
                                 }
-                                if (e.status == DlStatus.FAILED) {
+                                if (e.status == DlStatus.DOWNLOADING || e.status == DlStatus.QUEUED) {
+                                    IconButton(onClick = { dm.pause(e.id) }) { Icon(Icons.Default.Pause, null) }
+                                }
+                                if (e.status == DlStatus.FAILED || e.status == DlStatus.PAUSED) {
                                     val src = sources[e.sourceId]
-                                    if (src != null) IconButton(onClick = { dm.retry(src, e) }) { Icon(Icons.Default.Refresh, null) }
+                                    if (src != null) IconButton(onClick = { dm.retry(src, e) }) {
+                                        Icon(if (e.status == DlStatus.PAUSED) Icons.Default.PlayArrow else Icons.Default.Refresh, null)
+                                    }
                                 }
                                 IconButton(onClick = { dm.cancelOrDelete(e.id) }) {
-                                    Icon(if (e.status == DlStatus.DONE || e.status == DlStatus.FAILED) Icons.Default.Delete else Icons.Default.Close, null)
+                                    Icon(if (e.status == DlStatus.DONE || e.status == DlStatus.FAILED || e.status == DlStatus.PAUSED) Icons.Default.Delete else Icons.Default.Close, null)
                                 }
                             }
                         },
@@ -106,4 +113,31 @@ fun DownloadsScreen(manager: ExtensionManager, nav: Nav) {
             }
         }
     }
+}
+
+
+fun qualityLabel(q: Int) = when {
+    q < 0 -> "Source default"
+    q == 0 -> "Best available"
+    else -> "${q}p"
+}
+
+/** Asks for a download quality. Pick returns -1 (source default), 0 (best) or a height. */
+@Composable
+fun QualityDialog(count: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (count > 1) "Download quality ($count episodes)" else "Download quality") },
+        text = {
+            Column {
+                listOf(0, 1080, 720, 480, 360, -1).forEach { q ->
+                    TextButton(onClick = { onPick(q) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(qualityLabel(q))
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

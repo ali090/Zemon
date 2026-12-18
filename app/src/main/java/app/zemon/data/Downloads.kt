@@ -30,7 +30,7 @@ import uy.kohesive.injekt.injectLazy
 import java.io.File
 import java.net.URI
 
-enum class DlStatus { QUEUED, DOWNLOADING, DONE, FAILED }
+enum class DlStatus { QUEUED, DOWNLOADING, DONE, FAILED, PAUSED }
 
 @Serializable
 data class DownloadEntry(
@@ -45,6 +45,8 @@ data class DownloadEntry(
     val filePath: String? = null,
     val error: String? = null,
     val sizeBytes: Long = 0,
+    /** -1 = source default, 0 = best, otherwise the wanted height in pixels. */
+    val quality: Int = -1,
 ) {
     fun toAnime(): SAnime = SAnime.create().also {
         it.url = animeUrl
@@ -78,6 +80,41 @@ class DownloadManager(private val context: Context) {
     )
     val entries: StateFlow<List<DownloadEntry>> = _entries
 
+    // ---- settings (stored next to the list) ----
+    private val _wifiOnly = MutableStateFlow(sp.getBoolean("wifi_only", false))
+    val wifiOnly: StateFlow<Boolean> = _wifiOnly
+    fun setWifiOnly(v: Boolean) { _wifiOnly.value = v; sp.edit().putBoolean("wifi_only", v).apply() }
+
+    /** 0 = unlimited. */
+    private val _limitGb = MutableStateFlow(sp.getInt("limit_gb", 0))
+    val limitGb: StateFlow<Int> = _limitGb
+    fun setLimitGb(v: Int) { _limitGb.value = v; sp.edit().putInt("limit_gb", v).apply() }
+
+    private val _autoDelete = MutableStateFlow(sp.getBoolean("auto_delete", false))
+    val autoDelete: StateFlow<Boolean> = _autoDelete
+    fun setAutoDelete(v: Boolean) { _autoDelete.value = v; sp.edit().putBoolean("auto_delete", v).apply() }
+
+    private val _askQuality = MutableStateFlow(sp.getBoolean("ask_quality", true))
+    val askQuality: StateFlow<Boolean> = _askQuality
+    fun setAskQuality(v: Boolean) { _askQuality.value = v; sp.edit().putBoolean("ask_quality", v).apply() }
+
+    private val _quality = MutableStateFlow(sp.getInt("quality", -1))
+    val quality: StateFlow<Int> = _quality
+    fun setQuality(v: Int) { _quality.value = v; sp.edit().putInt("quality", v).apply() }
+
+    private fun metered(): Boolean = runCatching {
+        (context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).isActiveNetworkMetered
+    }.getOrDefault(false)
+
+    /** Removes downloaded episodes that were already watched (when the setting is on). */
+    fun deleteWatched() {
+        if (!_autoDelete.value) return
+        val hist = runCatching { uy.kohesive.injekt.Injekt.get<Store>().history.value }.getOrNull() ?: return
+        _entries.value
+            .filter { e -> e.status == DlStatus.DONE && hist.any { h -> h.sourceId == e.sourceId && h.episodeUrl == e.episodeUrl && h.finished } }
+            .forEach { cancelOrDelete(it.id) }
+    }
+
     /** 0..1 live progress by entry id (not persisted). */
     private val _progress = MutableStateFlow<Map<String, Float>>(emptyMap())
     val progress: StateFlow<Map<String, Float>> = _progress
@@ -96,6 +133,8 @@ class DownloadManager(private val context: Context) {
 
     private fun idOf(sourceId: Long, episodeUrl: String) = "$sourceId|$episodeUrl"
 
+    fun find(id: String) = _entries.value.firstOrNull { it.id == id }
+
     fun find(sourceId: Long, episodeUrl: String) = _entries.value.firstOrNull { it.id == idOf(sourceId, episodeUrl) }
 
     fun localFile(sourceId: Long, episodeUrl: String): File? =
@@ -106,11 +145,11 @@ class DownloadManager(private val context: Context) {
         persist()
     }
 
-    fun enqueue(source: AnimeSource, anime: SAnime, episode: SEpisode) {
+    fun enqueue(source: AnimeSource, anime: SAnime, episode: SEpisode, quality: Int = _quality.value) {
         val id = idOf(source.id, episode.url)
         val existing = find(source.id, episode.url)
         if (existing != null && (existing.status == DlStatus.DONE || existing.status == DlStatus.DOWNLOADING || existing.status == DlStatus.QUEUED)) return
-        val entry = DownloadEntry(id, source.id, anime.url, anime.title, anime.thumbnail_url, episode.url, episode.name)
+        val entry = DownloadEntry(id, source.id, anime.url, anime.title, anime.thumbnail_url, episode.url, episode.name, quality = quality)
         _entries.update { l -> l.filterNot { it.id == id } + entry }
         persist()
         start(source, episode, id)
@@ -123,13 +162,27 @@ class DownloadManager(private val context: Context) {
         startService()
     }
 
+    fun pause(id: String) {
+        jobs.remove(id)?.cancel()
+        mutate(id) { it.copy(status = DlStatus.PAUSED, error = null) }
+        _progress.update { it - id }
+    }
+
     private fun start(source: AnimeSource, episode: SEpisode, id: String) {
         jobs[id]?.cancel()
         jobs[id] = scope.launch {
+            while (_wifiOnly.value && metered()) {
+                mutate(id) { it.copy(status = DlStatus.QUEUED, error = "Waiting for Wi-Fi") }
+                kotlinx.coroutines.delay(4000)
+            }
             gate.withPermit {
                 try {
-                    mutate(id) { it.copy(status = DlStatus.DOWNLOADING) }
-                    val video = resolve(source, episode)
+                    val limit = _limitGb.value
+                    if (limit > 0 && totalBytes() >= limit * 1024L * 1024L * 1024L) {
+                        throw IllegalStateException("Storage limit reached ($limit GB)")
+                    }
+                    mutate(id) { it.copy(status = DlStatus.DOWNLOADING, error = null) }
+                    val video = resolve(source, episode, find(id)?.quality ?: -1)
                     val file = target(id, video)
                     file.parentFile?.mkdirs()
                     val written = if (video.videoUrl.contains(".m3u8", true)) {
@@ -166,13 +219,24 @@ class DownloadManager(private val context: Context) {
 
     // ---------------------------------------------------------------------------------------
 
-    private suspend fun resolve(source: AnimeSource, episode: SEpisode): Video {
+    private fun heightOf(v: Video): Int? =
+        v.resolution ?: Regex("(\\d{3,4})p", RegexOption.IGNORE_CASE).find(v.videoTitle)?.groupValues?.get(1)?.toIntOrNull()
+
+    private fun pick(vids: List<Video>, q: Int): Video? {
+        if (vids.isEmpty()) return null
+        val known = vids.filter { heightOf(it) != null }
+        if (q < 0 || known.isEmpty()) return vids.firstOrNull { it.preferred } ?: vids.first()
+        if (q == 0) return known.maxByOrNull { heightOf(it)!! }
+        return known.minByOrNull { kotlin.math.abs(heightOf(it)!! - q) }
+    }
+
+    private suspend fun resolve(source: AnimeSource, episode: SEpisode, quality: Int): Video {
         val hosters = EpisodeLoader.getHosters(episode, source)
         var lastError: Throwable? = null
         for (h in hosters) {
             try {
                 val vids = EpisodeLoader.getVideos(source, h)
-                val v = vids.firstOrNull { it.preferred } ?: vids.firstOrNull()
+                val v = pick(vids, quality)
                 if (v != null) return v
             } catch (e: CancellationException) {
                 throw e

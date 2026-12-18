@@ -173,7 +173,10 @@ fun WatchScreen(
 
     DisposableEffect(Unit) {
         PlayerState.active = true
-        onDispose { PlayerState.active = false; PlayerState.inPip = false }
+        onDispose {
+            PlayerState.active = false; PlayerState.inPip = false
+            runCatching { Injekt.get<app.zemon.data.DownloadManager>().deleteWatched() }
+        }
     }
 
     androidx.compose.runtime.CompositionLocalProvider(

@@ -267,6 +267,32 @@ fun SettingsScreen(manager: ExtensionManager, store: Store, nav: Nav) {
 
             Section("Downloads") {
                 Text("${dEntries.count { it.status == app.zemon.data.DlStatus.DONE }} episodes · ${formatBytes(dm.totalBytes())}")
+                val wifiOnly by dm.wifiOnly.collectAsState()
+                val autoDelete by dm.autoDelete.collectAsState()
+                val askQ by dm.askQuality.collectAsState()
+                val defQ by dm.quality.collectAsState()
+                val limit by dm.limitGb.collectAsState()
+                @Composable
+                fun SwitchRow(label: String, v: Boolean, on: (Boolean) -> Unit) = Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) { Text(label, modifier = Modifier.weight(1f)); Switch(checked = v, onCheckedChange = on) }
+                SwitchRow("Download on Wi-Fi only", wifiOnly) { dm.setWifiOnly(it) }
+                SwitchRow("Delete episodes after watching", autoDelete) { dm.setAutoDelete(it) }
+                SwitchRow("Ask quality before downloading", askQ) { dm.setAskQuality(it) }
+                Text("Default quality", modifier = Modifier.padding(top = 12.dp))
+                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(listOf(-1, 0, 1080, 720, 480, 360)) { q ->
+                        androidx.compose.material3.FilterChip(selected = defQ == q, onClick = { dm.setQuality(q) }, label = { Text(qualityLabel(q)) })
+                    }
+                }
+                Text("Storage limit", modifier = Modifier.padding(top = 12.dp))
+                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(listOf(0, 5, 10, 20, 50)) { g ->
+                        androidx.compose.material3.FilterChip(selected = limit == g, onClick = { dm.setLimitGb(g) }, label = { Text(if (g == 0) "No limit" else "$g GB") })
+                    }
+                }
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { nav.push(Screen.Downloads) }) { Text("Open downloads") }
                     OutlinedButton(onClick = { dm.deleteAll() }) { Text("Delete all") }

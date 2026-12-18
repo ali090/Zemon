@@ -99,6 +99,9 @@ fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initi
     val dm = remember { Injekt.get<DownloadManager>() }
     val dEntries by dm.entries.collectAsState()
     val dProgress by dm.progress.collectAsState()
+    val askQuality by dm.askQuality.collectAsState()
+    val defaultQuality by dm.quality.collectAsState()
+    var pendingDl by remember { mutableStateOf<List<SEpisode>?>(null) }
     val source = installed.flatMap { it.sources }.firstOrNull { it.id == sourceId }
 
     var anime by remember { mutableStateOf(initial) }
@@ -169,9 +172,16 @@ fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initi
                 }
                 val ordered2 = if (unwatchedOnly) eps.filter { watched[it.url]?.finished != true } else eps
                 val shown = if (descending) ordered2.asReversed() else ordered2
-                fun download(list: List<SEpisode>) {
+                fun doDownload(list: List<SEpisode>, q: Int) {
                     if (source == null) return
-                    list.forEach { ep -> if (dEntries.none { it.id == "$sourceId|${ep.url}" && it.status != DlStatus.FAILED }) dm.enqueue(source, anime, ep) }
+                    list.forEach { ep -> if (dEntries.none { it.id == "$sourceId|${ep.url}" && it.status != DlStatus.FAILED && it.status != DlStatus.PAUSED }) dm.enqueue(source, anime, ep, q) }
+                }
+                fun download(list: List<SEpisode>) {
+                    if (list.isEmpty()) return
+                    if (askQuality) pendingDl = list else doDownload(list, defaultQuality)
+                }
+                pendingDl?.let { list ->
+                    QualityDialog(list.size, onPick = { q -> pendingDl = null; doDownload(list, q) }, onDismiss = { pendingDl = null })
                 }
                 LazyColumn(Modifier.fillMaxSize()) {
                     item {
@@ -303,7 +313,8 @@ fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initi
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (dim) Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                                     when (d?.status) {
-                                        null -> IconButton(onClick = { source?.let { dm.enqueue(it, anime, ep) } }) { Icon(Icons.Default.Download, null) }
+                                        null -> IconButton(onClick = { download(listOf(ep)) }) { Icon(Icons.Default.Download, null) }
+                                        DlStatus.PAUSED -> IconButton(onClick = { source?.let { dm.retry(it, d!!) } }) { Icon(Icons.Default.PlayArrow, null) }
                                         DlStatus.QUEUED, DlStatus.DOWNLOADING -> IconButton(onClick = { dm.cancelOrDelete(d!!.id) }) {
                                             val pr = dProgress[d!!.id]
                                             if (pr != null) CircularProgressIndicator(progress = { pr }, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
