@@ -3,6 +3,7 @@ package app.zemon.ui
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import android.net.Uri
@@ -412,7 +413,7 @@ private fun EpisodePlayer(
         if (player != null && playing && !firstFrame) {
             delay(7000)
             if (!firstFrame && player.isPlaying && playerError == null) {
-                playerError = "No picture or sound after 7 s.\n" + trackSummary()
+                playerError = "No picture or sound after 7 s.\n" + trackSummary() + "\n" + current?.let { probe(network, it) }.orEmpty()
             }
         }
     }
@@ -588,7 +589,13 @@ private fun EpisodePlayer(
         if (statusText != null) {
             Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (loadError == null && playerError == null && buildError == null && localFile == null && (hsNow == null || !allTried)) CircularProgressIndicator()
-                Text(statusText, color = Color.White, modifier = Modifier.padding(top = 12.dp))
+                Text(statusText, color = Color.White, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 12.dp))
+                if (playerError != null || buildError != null) {
+                    androidx.compose.material3.Button(
+                        onClick = { current?.let { openExternal(ctx, it) } },
+                        modifier = Modifier.padding(top = 8.dp),
+                    ) { Text("Play in external player") }
+                }
             }
         } else if (buffering) {
             CircularProgressIndicator(Modifier.align(Alignment.Center))
@@ -763,6 +770,7 @@ private fun EpisodePlayer(
         AlertDialog(
             onDismissRequest = { showInfo = false },
             confirmButton = { TextButton(onClick = { showInfo = false }) { Text("Close") } },
+            dismissButton = { TextButton(onClick = { current?.let { openExternal(ctx, it) } }) { Text("Play in external player") } },
             title = { Text("Playback info") },
             text = {
                 androidx.compose.material3.Text(
@@ -927,7 +935,9 @@ private fun buildPlayer(ctx: Context, network: NetworkHelper, video: Video, star
         .setReadTimeoutMs(30_000)
         .setUserAgent(ua)
         .setDefaultRequestProperties(headerMap.filterKeys { !it.equals("User-Agent", true) })
-    val dataSource = DefaultDataSource.Factory(ctx, http)
+    val baseFactory = DefaultDataSource.Factory(ctx, http)
+    // Some sites hide HLS/TS segments behind a fake image header (PNG/JPEG/GIF); skip it like ffmpeg/mpv do.
+    val dataSource = androidx.media3.datasource.DataSource.Factory { JunkSkippingDataSource(baseFactory.createDataSource()) }
     val subs = video.subtitleTracks.map {
         val mime = when {
             it.url.contains(".srt", true) -> MimeTypes.APPLICATION_SUBRIP
@@ -990,4 +1000,130 @@ private fun Pill(text: String, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp),
     )
+}
+
+private fun openExternal(ctx: Context, video: Video) {
+    val h = video.headers
+    val hdr = h?.names()?.flatMap { listOf(it, h[it].orEmpty()) }?.toTypedArray()
+    val intent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(Uri.parse(video.videoUrl), "video/*")
+        if (hdr != null && hdr.isNotEmpty()) putExtra("headers", hdr)
+        putExtra("title", video.videoTitle)
+    }
+    try {
+        ctx.startActivity(Intent.createChooser(intent, null))
+    } catch (e: Throwable) {
+        android.widget.Toast.makeText(ctx, "No external player installed", android.widget.Toast.LENGTH_LONG).show()
+    }
+}
+
+/** Fetches the first bytes of the stream (playlist -> first segment) to explain why ExoPlayer cannot decode it. */
+private suspend fun probe(network: NetworkHelper, video: Video): String = withContext(Dispatchers.IO) {
+    fun peek(url: String): Pair<String, ByteArray> {
+        val req = okhttp3.Request.Builder().url(url).apply { video.headers?.let { headers(it) } }.build()
+        network.client.newCall(req).execute().use { r ->
+            val ct = "HTTP ${r.code} ${r.header("Content-Type").orEmpty()}"
+            val buf = ByteArray(8192)
+            var n = 0
+            val st = r.body.byteStream()
+            while (n < buf.size) {
+                val k = st.read(buf, n, buf.size - n)
+                if (k < 0) break
+                n += k
+            }
+            return ct to buf.copyOf(n)
+        }
+    }
+    fun isPlaylist(b: ByteArray) = String(b, Charsets.ISO_8859_1).trimStart().startsWith("#EXTM3U")
+    fun firstUri(text: String, base: String) =
+        text.lines().map { it.trim() }.firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
+            ?.let { java.net.URI(base).resolve(it).toString() }
+    runCatching {
+        val sb = StringBuilder()
+        var url = video.videoUrl
+        var (ct, bytes) = peek(url)
+        sb.append("1) ").append(ct).append('\n')
+        var depth = 0
+        while (isPlaylist(bytes) && depth < 3) {
+            val text = String(bytes, Charsets.ISO_8859_1)
+            val tags = text.lines().filter { it.startsWith("#EXT-X-KEY") || it.startsWith("#EXT-X-MAP") || it.startsWith("#EXT-X-STREAM-INF") }.take(3)
+            tags.forEach { sb.append("   ").append(it.take(120)).append('\n') }
+            val next = firstUri(text, url) ?: break
+            url = next
+            val r = peek(url)
+            ct = r.first; bytes = r.second
+            depth++
+            sb.append("${depth + 1}) ").append(ct).append(" ").append(url.substringAfterLast('/').take(50)).append('\n')
+        }
+        sb.append("first bytes: ").append(bytes.take(24).joinToString(" ") { "%02X".format(it) })
+        sb.toString()
+    }.getOrElse { "probe failed: ${it.message}" }
+}
+
+/** Skips a fake PNG/JPEG/GIF header in front of the real payload (MPEG-TS), which ExoPlayer cannot parse. */
+private class JunkSkippingDataSource(private val upstream: androidx.media3.datasource.DataSource) : androidx.media3.datasource.DataSource {
+    private var head: ByteArray? = null
+    private var headPos = 0
+    private var headEnd = 0
+
+    override fun addTransferListener(transferListener: androidx.media3.datasource.TransferListener) =
+        upstream.addTransferListener(transferListener)
+
+    private fun fill(buf: ByteArray, from: Int, to: Int): Int {
+        var n = from
+        while (n < to) {
+            val k = upstream.read(buf, n, to - n)
+            if (k < 0) break
+            n += k
+        }
+        return n
+    }
+
+    private fun looksLikeImage(b: ByteArray, n: Int): Boolean {
+        if (n < 4) return false
+        fun u(i: Int) = b[i].toInt() and 0xFF
+        return (u(0) == 0x89 && u(1) == 0x50 && u(2) == 0x4E && u(3) == 0x47) ||
+            (u(0) == 0xFF && u(1) == 0xD8 && u(2) == 0xFF) ||
+            (u(0) == 0x47 && u(1) == 0x49 && u(2) == 0x46 && u(3) == 0x38) ||
+            (u(0) == 0x42 && u(1) == 0x4D)
+    }
+
+    override fun open(dataSpec: androidx.media3.datasource.DataSpec): Long {
+        head = null; headPos = 0; headEnd = 0
+        val len = upstream.open(dataSpec)
+        if (dataSpec.position != 0L) return len
+        val buf = ByteArray(32 * 1024)
+        var n = fill(buf, 0, 16)
+        head = buf; headPos = 0; headEnd = n
+        if (!looksLikeImage(buf, n)) return len
+        n = fill(buf, n, buf.size)
+        headEnd = n
+        var p = 1
+        while (p + 376 < n) {
+            if (buf[p] == 0x47.toByte() && buf[p + 188] == 0x47.toByte() && buf[p + 376] == 0x47.toByte()) {
+                headPos = p
+                return if (len == androidx.media3.common.C.LENGTH_UNSET.toLong()) len else (len - p).coerceAtLeast(0)
+            }
+            p++
+        }
+        return len
+    }
+
+    override fun read(target: ByteArray, offset: Int, length: Int): Int {
+        val h = head
+        if (h != null && headPos < headEnd) {
+            val c = minOf(length, headEnd - headPos)
+            System.arraycopy(h, headPos, target, offset, c)
+            headPos += c
+            return c
+        }
+        return upstream.read(target, offset, length)
+    }
+
+    override fun getUri() = upstream.uri
+    override fun getResponseHeaders() = upstream.responseHeaders
+    override fun close() {
+        head = null
+        upstream.close()
+    }
 }
