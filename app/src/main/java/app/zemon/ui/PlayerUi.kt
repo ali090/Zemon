@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.material.icons.filled.MoreVert
@@ -283,6 +285,7 @@ private fun EpisodePlayer(
     var position by remember(player) { mutableLongStateOf(0L) }
     var duration by remember(player) { mutableLongStateOf(0L) }
     var ended by remember(player) { mutableStateOf(false) }
+    var firstFrame by remember(player) { mutableStateOf(false) }
 
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, player) {
@@ -302,6 +305,7 @@ private fun EpisodePlayer(
                 if (state == Player.STATE_ENDED) ended = true
             }
             override fun onTracksChanged(t: Tracks) { tracks = t }
+            override fun onRenderedFirstFrame() { firstFrame = true }
             override fun onPlayerError(error: PlaybackException) {
                 playerError = "${error.errorCodeName}: ${error.cause?.message ?: error.message}"
             }
@@ -352,6 +356,8 @@ private fun EpisodePlayer(
     var subScale by remember { mutableFloatStateOf(1f) }
     var moreMenu by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
+    var showInfo by remember { mutableStateOf(false) }
+    val failedVideos = remember { mutableStateListOf<String>() }
     var sleepAt by remember { mutableLongStateOf(0L) }
     val resizeModes = remember {
         listOf(
@@ -387,6 +393,39 @@ private fun EpisodePlayer(
             player?.pause()
             sleepAt = 0
             hud = "Sleep timer: paused"; hudTick++
+        }
+    }
+
+    fun trackSummary(): String {
+        val t = tracks ?: return "no track info"
+        return t.groups.filter { it.type == C.TRACK_TYPE_VIDEO || it.type == C.TRACK_TYPE_AUDIO }.joinToString("\n") { g ->
+            val f = g.getTrackFormat(0)
+            val kind = if (g.type == C.TRACK_TYPE_VIDEO) "video" else "audio"
+            "$kind: ${f.sampleMimeType} ${f.codecs.orEmpty()} " +
+                (if (f.width > 0) "${f.width}x${f.height} " else "") +
+                if (g.isSupported) "(supported)" else "(NOT supported by this device)"
+        }.ifBlank { "no audio/video tracks found" }
+    }
+
+    // Playing but nothing is drawn: the clock runs while every track is undecodable (black + silent).
+    LaunchedEffect(player, playing) {
+        if (player != null && playing && !firstFrame) {
+            delay(7000)
+            if (!firstFrame && player.isPlaying && playerError == null) {
+                playerError = "No picture or sound after 7 s.\n" + trackSummary()
+            }
+        }
+    }
+
+    // On a failure, move on to the next untried video automatically.
+    LaunchedEffect(playerError) {
+        if (playerError == null) return@LaunchedEffect
+        current?.let { if (it.videoUrl !in failedVideos) failedVideos.add(it.videoUrl) }
+        val alt = videosByHoster.values.flatten().firstOrNull { it.videoUrl !in failedVideos }
+        if (alt != null && localFile == null) {
+            delay(1200)
+            playerError = null
+            selectVideo(alt, "Auto · ${alt.videoTitle}")
         }
     }
 
@@ -557,11 +596,13 @@ private fun EpisodePlayer(
 
         hud?.let {
             Text(
-                it, color = Color.White,
+                it, color = Color.White, fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier
-                    .align(Alignment.Center)
-                    .background(Color(0x99000000), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .align(Alignment.TopCenter)
+                    .padding(top = 28.dp)
+                    .background(Color(0xCC000000), RoundedCornerShape(50))
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
             )
         }
 
@@ -573,7 +614,7 @@ private fun EpisodePlayer(
                 onClick = { player?.seekTo((skip.end * 1000).toLong()) },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 24.dp, bottom = if (controls) 84.dp else 24.dp)
+                    .padding(end = 24.dp, bottom = if (controls) 110.dp else 24.dp)
                     .background(Color(0xCC000000), RoundedCornerShape(10.dp)),
             ) { Text("Skip ${skip.name.ifBlank { "intro" }}", color = Color.White) }
         }
@@ -589,87 +630,108 @@ private fun EpisodePlayer(
         }
 
         // controls
-        AnimatedVisibility(visible = (controls || statusText != null) && !PlayerState.inPip && !locked, enter = fadeIn(), exit = fadeOut()) {
+        AnimatedVisibility(
+            visible = (controls || statusText != null) && !PlayerState.inPip && !locked,
+            enter = fadeIn(androidx.compose.animation.core.tween(180)),
+            exit = fadeOut(androidx.compose.animation.core.tween(180)),
+        ) {
             Box(Modifier.fillMaxSize()) {
-                Row(
+                val accent = MaterialTheme.colorScheme.primary
+
+                // top bar over a soft gradient
+                Box(
                     Modifier
                         .fillMaxWidth()
-                        .background(Color(0x99000000))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                        .align(Alignment.TopCenter),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .align(Alignment.TopCenter)
+                        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xDD000000), Color.Transparent)))
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                 ) {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White) }
-                    Column(Modifier.weight(1f)) {
-                        Text(anime.title, color = Color.White, maxLines = 1, style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            episode.name + if (currentLabel.isNotBlank()) "  ·  $currentLabel" else "",
-                            color = Color(0xCCFFFFFF), maxLines = 1, style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    IconButton(onClick = { PlayerState.enterPip?.invoke() }) { Icon(Icons.Default.PictureInPictureAlt, null, tint = Color.White) }
-                    IconButton(onClick = { showSubs = true; touchTick++ }) { Icon(Icons.Default.ClosedCaption, null, tint = Color.White) }
-                    IconButton(onClick = { showSpeed = true; touchTick++ }) { Icon(Icons.Default.Speed, null, tint = Color.White) }
-                    IconButton(onClick = { showSources = true; touchTick++ }) { Icon(Icons.Default.VideoSettings, null, tint = Color.White) }
-                    Box {
-                        IconButton(onClick = { moreMenu = true; touchTick++ }) { Icon(Icons.Default.MoreVert, null, tint = Color.White) }
-                        androidx.compose.material3.DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text("Lock screen") },
-                                onClick = { moreMenu = false; locked = true; controls = false },
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        GlassButton(Icons.AutoMirrored.Filled.ArrowBack, onClick = onBack)
+                        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                            Text(anime.title, color = Color.White, maxLines = 1, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                episode.name + if (currentLabel.isNotBlank()) "  ·  $currentLabel" else "",
+                                color = Color(0xCCFFFFFF), maxLines = 1, style = MaterialTheme.typography.bodySmall,
                             )
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text(listOf("Fit", "Zoom", "Stretch")[resizeIdx]) },
-                                onClick = { moreMenu = false; resizeIdx = (resizeIdx + 1) % resizeModes.size },
-                            )
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text("Sleep timer") },
-                                onClick = { moreMenu = false; showSleep = true },
-                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            GlassButton(Icons.Default.PictureInPictureAlt) { PlayerState.enterPip?.invoke() }
+                            GlassButton(Icons.Default.ClosedCaption) { showSubs = true; touchTick++ }
+                            GlassButton(Icons.Default.VideoSettings) { showSources = true; touchTick++ }
+                            Box {
+                                GlassButton(Icons.Default.MoreVert) { moreMenu = true; touchTick++ }
+                                androidx.compose.material3.DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
+                                    androidx.compose.material3.DropdownMenuItem(
+                                        text = { Text("Sleep timer") },
+                                        onClick = { moreMenu = false; showSleep = true },
+                                    )
+                                    androidx.compose.material3.DropdownMenuItem(
+                                        text = { Text("Playback info") },
+                                        onClick = { moreMenu = false; showInfo = true },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
 
+                // centre transport
                 Row(
                     Modifier.align(Alignment.Center),
-                    horizontalArrangement = Arrangement.spacedBy(32.dp),
+                    horizontalArrangement = Arrangement.spacedBy(40.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = onPrev, enabled = hasPrev, modifier = Modifier.size(56.dp)) {
-                        Icon(Icons.Default.SkipPrevious, null, tint = if (hasPrev) Color.White else Color.Gray, modifier = Modifier.size(40.dp))
-                    }
-                    IconButton(
-                        onClick = { player?.let { if (it.isPlaying) it.pause() else it.play() }; touchTick++ },
-                        modifier = Modifier.size(72.dp),
+                    GlassButton(Icons.Default.SkipPrevious, size = 54.dp, enabled = hasPrev, onClick = onPrev)
+                    Box(
+                        Modifier
+                            .size(80.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(accent.copy(alpha = 0.92f))
+                            .clickable { player?.let { if (it.isPlaying) it.pause() else it.play() }; touchTick++ },
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null,
-                            tint = Color.White, modifier = Modifier.size(56.dp),
+                            tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(48.dp),
                         )
                     }
-                    IconButton(onClick = onNext, enabled = hasNext, modifier = Modifier.size(56.dp)) {
-                        Icon(Icons.Default.SkipNext, null, tint = if (hasNext) Color.White else Color.Gray, modifier = Modifier.size(40.dp))
-                    }
+                    GlassButton(Icons.Default.SkipNext, size = 54.dp, enabled = hasNext, onClick = onNext)
                 }
 
-                Row(
+                // bottom: seek bar + quick pills over a gradient
+                Column(
                     Modifier
                         .fillMaxWidth()
-                        .background(Color(0x99000000))
-                        .padding(horizontal = 16.dp)
-                        .align(Alignment.BottomCenter),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .align(Alignment.BottomCenter)
+                        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xDD000000))))
+                        .padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 10.dp),
                 ) {
                     val shownPos = if (dragging) dragPos.toLong() else position
-                    Text(fmt(shownPos), color = Color.White, style = MaterialTheme.typography.labelMedium)
-                    Slider(
+                    androidx.compose.material3.Slider(
                         value = shownPos.toFloat().coerceAtMost(duration.coerceAtLeast(1).toFloat()),
                         onValueChange = { dragging = true; dragPos = it },
                         onValueChangeFinished = { player?.seekTo(dragPos.toLong()); dragging = false; touchTick++ },
                         valueRange = 0f..duration.coerceAtLeast(1).toFloat(),
-                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                        colors = androidx.compose.material3.SliderDefaults.colors(
+                            thumbColor = accent,
+                            activeTrackColor = accent,
+                            inactiveTrackColor = Color(0x55FFFFFF),
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    Text(fmt(duration), color = Color.White, style = MaterialTheme.typography.labelMedium)
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("${fmt(shownPos)} / ${fmt(duration)}", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Pill("${if (speed % 1f == 0f) speed.toInt().toString() else speed.toString()}x") { showSpeed = true; touchTick++ }
+                            Pill(listOf("Fit", "Zoom", "Stretch")[resizeIdx]) { resizeIdx = (resizeIdx + 1) % resizeModes.size; touchTick++ }
+                            Pill("Lock screen") { locked = true; controls = false }
+                        }
+                    }
                 }
             }
         }
@@ -693,6 +755,20 @@ private fun EpisodePlayer(
                         )
                     }
                 }
+            },
+        )
+    }
+
+    if (showInfo) {
+        AlertDialog(
+            onDismissRequest = { showInfo = false },
+            confirmButton = { TextButton(onClick = { showInfo = false }) { Text("Close") } },
+            title = { Text("Playback info") },
+            text = {
+                androidx.compose.material3.Text(
+                    "URL: ${current?.videoUrl.orEmpty().take(160)}\n\n" + trackSummary(),
+                    style = MaterialTheme.typography.bodySmall,
+                )
             },
         )
     }
@@ -870,7 +946,10 @@ private fun buildPlayer(ctx: Context, network: NetworkHelper, video: Video, star
         .apply { if (video.videoUrl.contains(".m3u8", true)) setMimeType(MimeTypes.APPLICATION_M3U8) }
         .setSubtitleConfigurations(external + subs)
         .build()
-    return ExoPlayer.Builder(ctx)
+    val renderers = androidx.media3.exoplayer.DefaultRenderersFactory(ctx)
+        .setEnableDecoderFallback(true)
+        .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
+    return ExoPlayer.Builder(ctx, renderers)
         .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
         .build()
         .apply {
@@ -878,4 +957,37 @@ private fun buildPlayer(ctx: Context, network: NetworkHelper, video: Video, star
             prepare()
             playWhenReady = true
         }
+}
+
+@Composable
+private fun GlassButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    size: androidx.compose.ui.unit.Dp = 44.dp,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier
+            .size(size)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .background(Color(if (enabled) 0x55000000 else 0x22000000))
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, null, tint = if (enabled) Color.White else Color(0x66FFFFFF), modifier = Modifier.size(size * 0.5f))
+    }
+}
+
+@Composable
+private fun Pill(text: String, onClick: () -> Unit) {
+    Text(
+        text,
+        color = Color.White,
+        style = MaterialTheme.typography.labelLarge,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color(0x55000000))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+    )
 }
