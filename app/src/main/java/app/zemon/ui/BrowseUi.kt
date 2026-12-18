@@ -1,5 +1,8 @@
 package app.zemon.ui
 
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.filled.Close

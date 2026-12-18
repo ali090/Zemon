@@ -329,6 +329,7 @@ private fun EpisodePlayer(
         }
     }
 
+    var sleepEnd by remember { mutableStateOf(false) }
     LaunchedEffect(ended) {
         if (ended) {
             store.saveProgress(source.id, anime, episode, duration, duration)
@@ -351,7 +352,6 @@ private fun EpisodePlayer(
     var subScale by remember { mutableFloatStateOf(1f) }
     var moreMenu by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
-    var sleepEnd by remember { mutableStateOf(false) }
     var sleepAt by remember { mutableLongStateOf(0L) }
     val resizeModes = remember {
         listOf(
