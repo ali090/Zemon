@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -73,91 +76,83 @@ fun HomeTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav: Na
     var showPicker by remember { mutableStateOf(false) }
     var showProfiles by remember { mutableStateOf(false) }
 
+    var chip by remember { mutableStateOf(0) } // 0 = All, otherwise index+1 into shownSources
+    val lang = LocalLang.current
+    val heroItems = remember(continueList, shownSources.size, HomeCache.popular.size, installed) {
+        val out = ArrayList<HeroItem>()
+        continueList.take(2).forEach { hh ->
+            out.add(HeroItem(hh.sourceId, sourceById[hh.sourceId]?.name.orEmpty(), hh.toAnime().also { a -> if (a.thumbnail_url == null) a.thumbnail_url = hh.thumb }, "Continue watching"))
+        }
+        val lists = shownSources.mapNotNull { s -> HomeCache.popular[s.id]?.let { s to it } }
+        var i = 0
+        while (out.size < 6 && lists.any { it.second.size > i }) {
+            lists.forEach { (s, l) ->
+                if (out.size < 6 && l.size > i && out.none { it.sourceId == s.id && it.anime.url == l[i].url }) {
+                    out.add(HeroItem(s.id, s.name, l[i], "Now streaming"))
+                }
+            }
+            i++
+        }
+        out
+    }
+
     LazyColumn(modifier.fillMaxSize()) {
         item {
             Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 12.dp),
+                Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(Modifier.weight(1f)) {
+                IconButton(onClick = { nav.openTab(1) }) { Icon(Icons.Default.Search, null) }
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     val who = profiles.firstOrNull { it.id == activeId }?.name.orEmpty()
                     val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
                     val greet = when { hour < 5 -> "Good night"; hour < 12 -> "Good morning"; hour < 18 -> "Good afternoon"; else -> "Good evening" }
                     Text(
-                        Tr.t(LocalLang.current, greet).let { g -> if (who.isBlank()) g else "$g، $who" },
+                        Tr.t(lang, greet).let { g -> if (who.isBlank()) g else "$g, $who" },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Text(
-                        "Zemon",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+                    BrandTitle()
                 }
-                IconButton(onClick = { showPicker = true }) { Icon(Icons.Default.Extension, null) }
-                IconButton(onClick = { nav.push(Screen.Downloads) }) { Icon(Icons.Default.Download, null) }
-                IconButton(onClick = { nav.push(Screen.Settings) }) { Icon(Icons.Default.Settings, null) }
                 Avatar(
                     profiles.firstOrNull { it.id == activeId }?.name.orEmpty(),
-                    modifier = Modifier.padding(horizontal = 8.dp).clickable { showProfiles = true },
+                    size = 38.dp,
+                    modifier = Modifier.clickable { showProfiles = true },
+                )
+            }
+        }
+
+        if (heroItems.isNotEmpty()) {
+            item {
+                HeroCarousel(
+                    items = heroItems,
+                    headersOf = { id -> sourceById[id]?.imageHeaders() },
+                    inList = { hi -> library.any { it.sourceId == hi.sourceId && it.url == hi.anime.url && it.inLibrary } },
+                    onOpen = { hi -> nav.push(Screen.Details(hi.sourceId, hi.anime)) },
+                    onList = { hi -> store.toggleLibrary(hi.sourceId, hi.anime) },
+                )
+            }
+        }
+
+        if (shownSources.isNotEmpty()) {
+            item {
+                GlassChips(
+                    options = listOf(Tr.t(lang, "All")) + shownSources.map { it.name },
+                    selected = chip.coerceAtMost(shownSources.size),
+                    onSelect = { chip = it },
+                    trailing = { IconButton(onClick = { showPicker = true }) { Icon(Icons.Default.Tune, null) } },
                 )
             }
         }
 
         if (continueList.isNotEmpty()) {
-            item {
-                val hero = continueList.first()
-                Box(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
-                        .height(210.dp)
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .clickable { nav.push(Screen.Details(hero.sourceId, hero.toAnime())) },
-                ) {
-                    val heroCtx = androidx.compose.ui.platform.LocalContext.current
-                    val heroHeaders = rememberHeaders(sourceById[hero.sourceId])
-                    coil3.compose.AsyncImage(
-                        model = coil3.request.ImageRequest.Builder(heroCtx).data(hero.thumb)
-                            .apply { heroHeaders?.let { httpHeaders(it) } }.build(),
-                        contentDescription = null,
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    Box(
-                        Modifier.fillMaxSize().background(
-                            androidx.compose.ui.graphics.Brush.verticalGradient(
-                                listOf(androidx.compose.ui.graphics.Color.Transparent, androidx.compose.ui.graphics.Color(0xE6000000)),
-                            ),
-                        ),
-                    )
-                    Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
-                        Text("Continue watching", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                        Text(
-                            hero.animeTitle, maxLines = 2, color = androidx.compose.ui.graphics.Color.White,
-                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-                        )
-                        Text(hero.episodeName, maxLines = 1, color = androidx.compose.ui.graphics.Color(0xCCFFFFFF), style = MaterialTheme.typography.bodySmall)
-                        androidx.compose.material3.Button(
-                            onClick = { nav.push(Screen.Details(hero.sourceId, hero.toAnime())) },
-                            modifier = Modifier.padding(top = 8.dp),
-                        ) {
-                            Icon(Icons.Default.PlayArrow, null)
-                            Text("Watch now", modifier = Modifier.padding(start = 4.dp))
-                        }
-                    }
-                }
-            }
             item { SectionTitle("Continue watching") }
             item {
-                PosterRow(continueList, key = { it.sourceId.toString() + it.animeUrl }) { h ->
-                    PosterCard(
-                        title = h.animeTitle,
-                        thumb = h.thumb,
-                        headers = rememberHeaders(sourceById[h.sourceId]),
-                        subtitle = h.episodeName,
-                        progress = h.fraction,
-                        onClick = { nav.push(Screen.Details(h.sourceId, h.toAnime())) },
+                PosterRow(continueList, key = { it.sourceId.toString() + it.animeUrl }) { hh ->
+                    GlassPosterCard(
+                        title = hh.animeTitle, subtitle = hh.episodeName, thumb = hh.thumb,
+                        headers = rememberHeaders(sourceById[hh.sourceId]), progress = hh.fraction,
+                        onClick = { nav.push(Screen.Details(hh.sourceId, hh.toAnime())) },
                     )
                 }
             }
@@ -167,8 +162,9 @@ fun HomeTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav: Na
             item { SectionTitle("Favorites") }
             item {
                 PosterRow(favorites, key = { it.sourceId.toString() + it.url }) { e ->
-                    PosterCard(
-                        title = e.title, thumb = e.thumb, headers = rememberHeaders(sourceById[e.sourceId]),
+                    GlassPosterCard(
+                        title = e.title, subtitle = sourceById[e.sourceId]?.name, thumb = e.thumb,
+                        headers = rememberHeaders(sourceById[e.sourceId]),
                         onClick = { nav.push(Screen.Details(e.sourceId, e.toAnime())) },
                     )
                 }
@@ -193,7 +189,8 @@ fun HomeTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav: Na
             }
         }
 
-        items(shownSources, key = { "src" + it.id }) { source -> SourceRow(source, nav) }
+        val rows = if (chip == 0) shownSources else shownSources.getOrNull(chip - 1)?.let { listOf(it) } ?: shownSources
+        items(rows, key = { "src" + it.id }) { source -> SourceRow(source, nav) }
     }
 
     if (showPicker) {
@@ -288,7 +285,7 @@ private fun SourceRow(source: AnimeSource, nav: Nav) {
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         SectionTitle("${source.name}  ·  ${source.lang}", Modifier.weight(1f))
-        Icon(Icons.Default.ChevronRight, null)
+        Text("See all", color = MaterialTheme.colorScheme.primary, fontSize = 14.sp, modifier = Modifier.padding(end = 8.dp))
     }
     val items = HomeCache.popular[source.id]
     val err = HomeCache.errors[source.id]
@@ -296,8 +293,10 @@ private fun SourceRow(source: AnimeSource, nav: Nav) {
         items != null -> {
             val headers = rememberHeaders(source)
             PosterRow(items, key = { it.url }) { a ->
-                PosterCard(
-                    title = a.title, thumb = a.thumbnail_url, headers = headers,
+                GlassPosterCard(
+                    title = a.title,
+                    subtitle = a.genre?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.take(2)?.joinToString(", ") ?: source.name,
+                    thumb = a.thumbnail_url, headers = headers,
                     onClick = { nav.push(Screen.Details(source.id, a)) },
                 )
             }

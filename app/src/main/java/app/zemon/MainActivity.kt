@@ -85,27 +85,11 @@ class MainActivity : ComponentActivity() {
                         null -> Scaffold(
                             containerColor = bgColor,
                             bottomBar = {
-                                val barMod = if (floatingBar) Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
-                                    .border(1.dp, androidx.compose.material3.MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
-                                else Modifier
-                                NavigationBar(
-                                    modifier = barMod,
-                                    containerColor = if (floatingBar) androidx.compose.material3.MaterialTheme.colorScheme.surface.copy(alpha = 0.85f) else androidx.compose.material3.NavigationBarDefaults.containerColor,
-                                ) {
-                                    NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Home") })
-                                    NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.Explore, null) }, label = { Text("Browse") })
-                                    NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.VideoLibrary, null) }, label = { Text("Library") })
-                                    NavigationBarItem(
-                                        selected = tab == 3, onClick = { tab = 3 },
-                                        icon = {
-                                            androidx.compose.material3.BadgedBox(badge = {
-                                                if (updates.isNotEmpty()) androidx.compose.material3.Badge { androidx.compose.material3.Text("${updates.size}") }
-                                            }) { Icon(Icons.Default.Extension, null) }
-                                        },
-                                        label = { Text("Extensions") },
-                                    )
-                                }
+                                app.zemon.ui.GlassNavBar(
+                                    tab = tab, updates = updates.size,
+                                    onTab = { tab = it },
+                                    onDownloads = { stack = stack + Screen.Downloads },
+                                )
                             },
                         ) { pad ->
                             val m = Modifier.padding(pad)
