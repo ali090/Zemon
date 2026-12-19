@@ -6,6 +6,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.unit.dp
@@ -74,12 +76,22 @@ class MainActivity : ComponentActivity() {
                 )
                 CrashDialog()
 
-                androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
+                val sakura = themeId == "sakura"
+                val bgColor = if (sakura) androidx.compose.ui.graphics.Color.Transparent else androidx.compose.material3.MaterialTheme.colorScheme.background
+                val body: @Composable () -> Unit = {
+                androidx.compose.material3.Surface(color = bgColor) {
                     when (top) {
                         null -> Scaffold(
-                            containerColor = androidx.compose.material3.MaterialTheme.colorScheme.background,
+                            containerColor = bgColor,
                             bottomBar = {
-                                NavigationBar {
+                                val barMod = if (sakura) Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
+                                    .border(1.dp, androidx.compose.ui.graphics.Color(0x55FFC2D6), androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
+                                else Modifier
+                                NavigationBar(
+                                    modifier = barMod,
+                                    containerColor = if (sakura) androidx.compose.ui.graphics.Color(0xCC2A1822) else androidx.compose.material3.NavigationBarDefaults.containerColor,
+                                ) {
                                     NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Home") })
                                     NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.Explore, null) }, label = { Text("Browse") })
                                     NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.VideoLibrary, null) }, label = { Text("Library") })
@@ -113,6 +125,8 @@ class MainActivity : ComponentActivity() {
                         is Screen.Web -> WebViewScreen(top.url, nav)
                     }
                 }
+                }
+                if (sakura) app.zemon.ui.SakuraBackdrop(showDecor = top !is Screen.Watch, content = body) else body()
             }
         }
     }
