@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.DropdownMenu
@@ -42,6 +43,7 @@ fun LibraryTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav:
     val installed by manager.installed.collectAsState()
     val sourceById = installed.flatMap { it.sources }.associateBy { it.id }
     var onlyFav by remember { mutableStateOf(false) }
+    var showDl by remember { mutableStateOf(false) }
     var alpha by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var menuFor by remember { mutableStateOf<LibraryEntry?>(null) }
@@ -54,17 +56,16 @@ fun LibraryTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav:
         .let { l -> if (alpha) l.sortedBy { it.title.lowercase() } else l.sortedByDescending { it.addedAt } }
 
     Column(modifier.fillMaxSize()) {
-        OutlinedTextField(
-            value = query, onValueChange = { query = it },
-            placeholder = { Text("Search in ${if (onlyFav) "favorites" else "library"}") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp),
-        )
         Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(selected = !onlyFav, onClick = { onlyFav = false }, label = { Text("Library $libCount") })
+            FilterChip(selected = !onlyFav && !showDl, onClick = { onlyFav = false; showDl = false }, label = { Text("Library $libCount") })
             FilterChip(
-                selected = onlyFav, onClick = { onlyFav = true }, label = { Text("Favorites $favCount") },
+                selected = onlyFav && !showDl, onClick = { onlyFav = true; showDl = false }, label = { Text("Favorites $favCount") },
                 leadingIcon = { Icon(Icons.Default.Favorite, null, Modifier.size(16.dp)) },
+                modifier = Modifier.padding(start = 8.dp),
+            )
+            FilterChip(
+                selected = showDl, onClick = { showDl = true }, label = { Text("Downloads") },
+                leadingIcon = { Icon(Icons.Default.Download, null, Modifier.size(16.dp)) },
                 modifier = Modifier.padding(start = 8.dp),
             )
             Box(Modifier.weight(1f))
@@ -72,6 +73,15 @@ fun LibraryTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav:
                 Icon(if (alpha) Icons.Default.SortByAlpha else Icons.Default.Schedule, null)
             }
         }
+        if (showDl) {
+            DownloadsContent(manager, nav)
+        } else {
+        OutlinedTextField(
+            value = query, onValueChange = { query = it },
+            placeholder = { Text("Search in ${if (onlyFav) "favorites" else "library"}") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp),
+        )
         if (shown.isEmpty()) {
             ErrorText(
                 when {
@@ -109,6 +119,7 @@ fun LibraryTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav:
                     }
                 }
             }
+        }
         }
     }
 }

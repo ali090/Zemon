@@ -110,7 +110,6 @@ fun ThemeBackdrop(themeId: String, amoled: Boolean, showDecor: Boolean, content:
     val base = if (amoled && !light) Brush.verticalGradient(listOf(Color.Black, Color.Black))
     else Brush.verticalGradient(listOf(look.top, look.mid, look.bottom))
     Box(Modifier.fillMaxSize().background(base)) {
-        content()
         if (showDecor) {
             val t = rememberInfiniteTransition(label = "decor")
             val time by t.animateFloat(
@@ -122,8 +121,8 @@ fun ThemeBackdrop(themeId: String, amoled: Boolean, showDecor: Boolean, content:
                 val d = density
                 val unit = d / 2.6f * 2f
                 if (themeId == "sakura") {
-                    branch(false, 1.35f * unit)
-                    branch(true, 1.35f * unit)
+                    branch(false, 0.6f * d)
+                    branch(true, 0.6f * d)
                 }
                 if (themeId == "desert") {
                     drawCircle(
@@ -169,6 +168,7 @@ fun ThemeBackdrop(themeId: String, amoled: Boolean, showDecor: Boolean, content:
                 }
             }
         }
+        content()
     }
 }
 

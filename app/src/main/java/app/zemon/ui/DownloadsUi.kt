@@ -37,6 +37,14 @@ import uy.kohesive.injekt.api.get
 
 @Composable
 fun DownloadsScreen(manager: ExtensionManager, nav: Nav) {
+    Column(Modifier.fillMaxSize()) {
+        Bar("Downloads", nav.pop)
+        DownloadsContent(manager, nav)
+    }
+}
+
+@Composable
+fun DownloadsContent(manager: ExtensionManager, nav: Nav) {
     val dm = remember { Injekt.get<DownloadManager>() }
     val entries by dm.entries.collectAsState()
     val progress by dm.progress.collectAsState()
@@ -44,7 +52,6 @@ fun DownloadsScreen(manager: ExtensionManager, nav: Nav) {
     val sources = installed.flatMap { it.sources }.associateBy { it.id }
 
     Column(Modifier.fillMaxSize()) {
-        Bar("Downloads", nav.pop)
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,

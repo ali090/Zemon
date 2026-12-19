@@ -15,6 +15,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import coil3.network.NetworkHeaders
 import eu.kanade.tachiyomi.animesource.AnimeSource
@@ -35,6 +36,9 @@ fun ErrorText(message: String, modifier: Modifier = Modifier) {
 @Composable
 fun Bar(title: String, onBack: () -> Unit, actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}) {
     TopAppBar(
+        colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
+            containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent,
+        ),
         actions = actions,
         title = { Text(title, maxLines = 1) },
         navigationIcon = {

@@ -79,7 +79,7 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-fun SettingsScreen(manager: ExtensionManager, store: Store, nav: Nav) {
+fun SettingsScreen(manager: ExtensionManager, store: Store, nav: Nav, asTab: Boolean = false) {
     val ctx = LocalContext.current
     val accent by store.accent.collectAsState()
     val amoled by store.amoled.collectAsState()
@@ -126,7 +126,9 @@ fun SettingsScreen(manager: ExtensionManager, store: Store, nav: Nav) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Bar("Settings", nav.pop)
+        if (asTab) {
+            Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp))
+        } else Bar("Settings", nav.pop)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
 
             Section("Profiles") {

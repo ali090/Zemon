@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocalFlorist
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -73,7 +74,7 @@ fun Modifier.glass(shape: Shape, strength: Float = 1f, base: Color? = null): Mod
 // ---------------------------------------------------------------- bottom bar
 
 @Composable
-fun GlassNavBar(tab: Int, updates: Int, onTab: (Int) -> Unit, onDownloads: () -> Unit) {
+fun GlassNavBar(tab: Int, updates: Int, onTab: (Int) -> Unit) {
     val shape = RoundedCornerShape(30.dp)
     val bar = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f)
     Row(
@@ -89,7 +90,7 @@ fun GlassNavBar(tab: Int, updates: Int, onTab: (Int) -> Unit, onDownloads: () ->
         NavItem(Icons.Default.Explore, "Discover", tab == 1, 0) { onTab(1) }
         NavItem(Icons.Default.VideoLibrary, "Library", tab == 2, 0) { onTab(2) }
         NavItem(Icons.Default.Extension, "Extensions", tab == 3, updates) { onTab(3) }
-        NavItem(Icons.Default.Download, "Downloads", false, 0) { onDownloads() }
+        NavItem(Icons.Default.Settings, "Settings", tab == 4, 0) { onTab(4) }
     }
 }
 

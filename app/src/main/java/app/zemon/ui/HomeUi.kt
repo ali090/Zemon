@@ -247,7 +247,7 @@ fun HomeTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav: Na
     if (showProfiles) {
         AlertDialog(
             onDismissRequest = { showProfiles = false },
-            confirmButton = { TextButton(onClick = { showProfiles = false; nav.push(Screen.Settings) }) { Text("Manage") } },
+            confirmButton = { TextButton(onClick = { showProfiles = false; nav.openTab(4) }) { Text("Manage") } },
             dismissButton = { TextButton(onClick = { showProfiles = false }) { Text("Close") } },
             title = { Text("Switch profile") },
             text = {
