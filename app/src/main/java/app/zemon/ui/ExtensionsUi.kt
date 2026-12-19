@@ -55,7 +55,7 @@ private fun langName(code: String): String = when (code) {
 }
 
 @Composable
-private fun ExtCard(content: @Composable () -> Unit) {
+private fun ExtCard(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
