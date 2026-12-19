@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -99,7 +101,7 @@ fun GlassNavBar(tab: Int, updates: Int, onTab: (Int) -> Unit) {
 private fun NavItem(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean, badge: Int, onClick: () -> Unit) {
     val color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     Column(
-        Modifier.clickable(interactionSource = MutableInteractionSource(), indication = null, onClick = onClick).padding(horizontal = 6.dp),
+        Modifier.focusRing(RoundedCornerShape(14.dp)).clickable(interactionSource = MutableInteractionSource(), indication = null, onClick = onClick).padding(horizontal = 6.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         androidx.compose.material3.BadgedBox(badge = {
@@ -143,7 +145,7 @@ fun HeroCarousel(
     val state = rememberPagerState(pageCount = { items.size })
     HorizontalPager(
         state = state,
-        contentPadding = PaddingValues(horizontal = 30.dp),
+        contentPadding = PaddingValues(horizontal = if (isWide()) 120.dp else 30.dp),
         pageSpacing = 12.dp,
         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
     ) { page ->
@@ -154,11 +156,12 @@ fun HeroCarousel(
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(300.dp)
+                .height(if (isWide()) 380.dp else 300.dp)
                 .graphicsLayer { val s = lerp(1f, 0.92f, off); scaleX = s; scaleY = s; alpha = lerp(1f, 0.7f, off) }
                 .clip(shape)
                 .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f), shape)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
+                .focusRing(shape)
                 .clickable { onOpen(item) },
         ) {
             AsyncImage(
@@ -239,6 +242,7 @@ fun GlassChips(options: List<String>, selected: Int, onSelect: (Int) -> Unit, tr
                         color = if (sel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                         fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
                         modifier = (if (sel) Modifier.clip(shape).background(MaterialTheme.colorScheme.primary) else Modifier.glass(shape, 0.8f))
+                            .focusRing(shape)
                             .clickable { onSelect(i) }
                             .padding(horizontal = 16.dp, vertical = 9.dp),
                     )
@@ -268,7 +272,7 @@ fun GlassPosterCard(
 ) {
     val ctx = LocalContext.current
     val shape = RoundedCornerShape(18.dp)
-    Column(Modifier.combinedClickable(interactionSource = MutableInteractionSource(), indication = null, onLongClick = onLongClick, onClick = onClick)) {
+    Column(Modifier.focusRing(RoundedCornerShape(20.dp)).combinedClickable(interactionSource = MutableInteractionSource(), indication = null, onLongClick = onLongClick, onClick = onClick)) {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -300,5 +304,46 @@ fun GlassPosterCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+
+// ---------------------------------------------------------------- TV / tablet helpers
+
+/** True on tablets, foldables, TVs and landscape phones. */
+@Composable
+fun isWide(): Boolean = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 720
+
+/** Minimum poster width for grids. */
+@Composable
+fun posterMin(): androidx.compose.ui.unit.Dp = if (isWide()) 150.dp else 110.dp
+
+/** Visible focus ring for D-pad / remote navigation. Put it before the clickable in the chain. */
+@Composable
+fun Modifier.focusRing(shape: Shape): Modifier {
+    var focused by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val ring = MaterialTheme.colorScheme.primary
+    return this
+        .onFocusChanged { focused = it.hasFocus || it.isFocused }
+        .then(if (focused) Modifier.border(3.dp, ring, shape) else Modifier)
+}
+
+@Composable
+fun GlassNavRail(tab: Int, updates: Int, onTab: (Int) -> Unit) {
+    val shape = RoundedCornerShape(28.dp)
+    Column(
+        Modifier
+            .fillMaxHeight()
+            .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
+            .glass(shape, base = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f))
+            .padding(horizontal = 6.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        NavItem(Icons.Default.Home, "Home", tab == 0, 0) { onTab(0) }
+        NavItem(Icons.Default.Explore, "Discover", tab == 1, 0) { onTab(1) }
+        NavItem(Icons.Default.VideoLibrary, "Library", tab == 2, 0) { onTab(2) }
+        NavItem(Icons.Default.Extension, "Extensions", tab == 3, updates) { onTab(3) }
+        NavItem(Icons.Default.Settings, "Settings", tab == 4, 0) { onTab(4) }
     }
 }

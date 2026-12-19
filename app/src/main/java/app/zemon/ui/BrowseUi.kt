@@ -279,7 +279,7 @@ fun SourceScreen(manager: ExtensionManager, sourceId: Long, initialQuery: String
         } else {
             val headers = rememberHeaders(source)
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(110.dp),
+                columns = GridCells.Adaptive(posterMin()),
                 contentPadding = PaddingValues(12.dp),
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),

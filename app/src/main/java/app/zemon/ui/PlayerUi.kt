@@ -74,6 +74,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
@@ -548,10 +555,30 @@ private fun EpisodePlayer(
         )
     }
 
+    val keyFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { keyFocus.requestFocus() } }
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(Color.Black)
+            .focusRequester(keyFocus)
+            .focusable()
+            .onPreviewKeyEvent { ev ->
+                // remote / keyboard control while the on-screen controls are hidden
+                if (ev.type != KeyEventType.KeyDown || locked) return@onPreviewKeyEvent false
+                val p = player ?: return@onPreviewKeyEvent false
+                when (ev.key) {
+                    Key.MediaPlayPause, Key.Spacebar -> { if (p.isPlaying) p.pause() else p.play(); true }
+                    Key.DirectionCenter, Key.Enter -> if (!controls) {
+                        if (p.isPlaying) p.pause() else p.play()
+                        controls = true; touchTick++; true
+                    } else false
+                    Key.DirectionLeft -> if (!controls) { p.seekTo((p.currentPosition - 10_000).coerceAtLeast(0)); showHud("−10s"); true } else false
+                    Key.DirectionRight -> if (!controls) { p.seekTo(p.currentPosition + 10_000); showHud("+10s"); true } else false
+                    Key.DirectionUp, Key.DirectionDown -> if (!controls) { controls = true; touchTick++; true } else false
+                    else -> false
+                }
+            },
     ) {
         AndroidView(
             factory = {

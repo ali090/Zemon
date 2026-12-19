@@ -125,7 +125,7 @@ fun <T> PosterRow(
         contentPadding = PaddingValues(horizontal = 12.dp),
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
     ) {
-        items(list, key = key) { Box(Modifier.width(120.dp)) { content(it) } }
+        items(list, key = key) { Box(Modifier.width(if (isWide()) 160.dp else 120.dp)) { content(it) } }
     }
 }
 

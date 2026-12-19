@@ -92,7 +92,7 @@ fun LibraryTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav:
             )
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(110.dp),
+                columns = GridCells.Adaptive(posterMin()),
                 contentPadding = PaddingValues(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),

@@ -8,6 +8,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.verticalScroll
@@ -83,22 +86,30 @@ class MainActivity : ComponentActivity() {
                 val body: @Composable () -> Unit = {
                 androidx.compose.material3.Surface(color = bgColor) {
                     when (top) {
-                        null -> Scaffold(
-                            containerColor = bgColor,
-                            bottomBar = {
-                                app.zemon.ui.GlassNavBar(
-                                    tab = tab, updates = updates.size,
-                                    onTab = { tab = it },
-                                )
-                            },
-                        ) { pad ->
-                            val m = Modifier.padding(pad)
-                            when (tab) {
-                                0 -> HomeTab(manager, store, m, nav)
-                                1 -> BrowseTab(manager, m, nav)
-                                2 -> LibraryTab(manager, store, m, nav)
-                                3 -> ExtensionsTab(manager, m)
-                                else -> Box(m) { SettingsScreen(manager, store, nav, asTab = true) }
+                        null -> {
+                            val wide = app.zemon.ui.isWide()
+                            Row(Modifier.fillMaxSize()) {
+                                if (wide) app.zemon.ui.GlassNavRail(tab, updates.size) { tab = it }
+                                Scaffold(
+                                    modifier = Modifier.weight(1f),
+                                    containerColor = bgColor,
+                                    bottomBar = {
+                                        if (!wide) app.zemon.ui.GlassNavBar(tab = tab, updates = updates.size, onTab = { tab = it })
+                                    },
+                                ) { pad ->
+                                    val m = Modifier.padding(pad)
+                                    when (tab) {
+                                        0 -> HomeTab(manager, store, m, nav)
+                                        1 -> BrowseTab(manager, m, nav)
+                                        2 -> LibraryTab(manager, store, m, nav)
+                                        3 -> Box(m.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
+                                            Box(Modifier.widthIn(max = 860.dp)) { ExtensionsTab(manager, Modifier) }
+                                        }
+                                        else -> Box(m.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
+                                            Box(Modifier.widthIn(max = 860.dp)) { SettingsScreen(manager, store, nav, asTab = true) }
+                                        }
+                                    }
+                                }
                             }
                         }
                         is Screen.Source -> SourceScreen(manager, top.sourceId, top.query, nav)
