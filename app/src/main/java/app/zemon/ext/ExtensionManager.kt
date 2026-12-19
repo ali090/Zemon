@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import tachiyomi.core.common.preference.PreferenceStore
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
 
 class ExtensionManager(private val context: Context) {
@@ -23,11 +25,18 @@ class ExtensionManager(private val context: Context) {
     private val repo = ExtensionRepo()
     val installer = ExtensionInstaller(context)
 
+    private val adult: StateFlow<Boolean> = Injekt.get<app.zemon.data.Store>().adult
+
     private val _installed = MutableStateFlow<List<InstalledExtension>>(emptyList())
-    val installed: StateFlow<List<InstalledExtension>> = _installed
+    /** 18+ extensions are hidden everywhere until the cheat code is entered in Settings. */
+    val installed: StateFlow<List<InstalledExtension>> =
+        kotlinx.coroutines.flow.combine(_installed, adult) { l, a -> if (a) l else l.filterNot { it.isNsfw } }
+            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptyList())
 
     private val _available = MutableStateFlow<List<AvailableExtension>>(emptyList())
-    val available: StateFlow<List<AvailableExtension>> = _available
+    val available: StateFlow<List<AvailableExtension>> =
+        kotlinx.coroutines.flow.combine(_available, adult) { l, a -> if (a) l else l.filterNot { it.isNsfw } }
+            .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptyList())
 
     private val _loadingRepo = MutableStateFlow(false)
     val loadingRepo: StateFlow<Boolean> = _loadingRepo
@@ -46,7 +55,7 @@ class ExtensionManager(private val context: Context) {
         set(value) { repoUrl = value.map { it.trim() }.filter { it.isNotBlank() }.distinct().joinToString("\n") }
 
     /** Installed extensions that have a newer version in one of the repositories. */
-    val updates: StateFlow<List<AvailableExtension>> = kotlinx.coroutines.flow.combine(_installed, _available) { inst, av ->
+    val updates: StateFlow<List<AvailableExtension>> = kotlinx.coroutines.flow.combine(installed, available) { inst, av ->
         val have = inst.associateBy { it.pkgName }
         av.filter { a -> have[a.pkgName]?.let { it.versionCode < a.versionCode } == true }
     }.stateIn(scope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptyList())
@@ -55,7 +64,7 @@ class ExtensionManager(private val context: Context) {
         scope.launch { updates.value.forEach { installer.install(it) } }
     }
 
-    val sources: List<AnimeSource> get() = _installed.value.flatMap { it.sources }
+    val sources: List<AnimeSource> get() = installed.value.flatMap { it.sources }
 
     fun findSource(id: Long): AnimeSource? = sources.firstOrNull { it.id == id }
 

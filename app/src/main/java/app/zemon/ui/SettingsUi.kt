@@ -301,6 +301,34 @@ fun SettingsScreen(manager: ExtensionManager, store: Store, nav: Nav, asTab: Boo
                 }
             }
 
+            Section("Cheat code") {
+                val adultOn by store.adult.collectAsState()
+                var code by remember { mutableStateOf("") }
+                if (adultOn) {
+                    Text("Hidden content is unlocked.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedButton(onClick = { store.setAdult(false); toast("Hidden content locked") }, modifier = Modifier.padding(top = 8.dp)) {
+                        Text("Lock again")
+                    }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = code, onValueChange = { code = it.filter { c -> c.isDigit() } },
+                            label = { Text("Cheat code") }, singleLine = true,
+                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword),
+                            modifier = Modifier.weight(1f),
+                        )
+                        Button(
+                            onClick = {
+                                if (code == "787898") { store.setAdult(true); toast("Unlocked") } else toast("Wrong code")
+                                code = ""
+                            },
+                            modifier = Modifier.padding(start = 8.dp),
+                        ) { Text("Apply") }
+                    }
+                }
+            }
+
             Section("Backup & restore") {
                 Text(
                     "Saves all profiles (library, favorites, history, look) and the extension repository URL to a file. " +

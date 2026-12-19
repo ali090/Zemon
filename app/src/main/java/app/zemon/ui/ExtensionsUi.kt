@@ -2,7 +2,9 @@ package app.zemon.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,8 +12,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -22,12 +35,44 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import app.zemon.ext.ExtensionManager
 import app.zemon.ext.InstallState
+import java.util.Locale
+
+private fun langName(code: String): String = when (code) {
+    "all" -> "All"
+    "multi" -> "Multi"
+    else -> Locale.forLanguageTag(code).getDisplayLanguage(Locale.getDefault())
+        .replaceFirstChar { it.uppercase() }.ifBlank { code }
+}
+
+@Composable
+private fun ExtCard(content: @Composable () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 5.dp)
+            .glass(RoundedCornerShape(18.dp), 0.8f, base = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f))
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) { content() }
+}
+
+@Composable
+private fun Heading(text: String, trailing: @Composable () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        trailing()
+    }
+}
 
 @Composable
 fun ExtensionsTab(manager: ExtensionManager, modifier: Modifier) {
@@ -40,19 +85,124 @@ fun ExtensionsTab(manager: ExtensionManager, modifier: Modifier) {
     val updates by manager.updates.collectAsState()
     var repos by remember { mutableStateOf(manager.repoUrls) }
     var repo by remember { mutableStateOf("") }
-    var filter by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf("") }
+    var langSel by remember { mutableStateOf("all") }
+    var showRepos by remember { mutableStateOf(false) }
 
     val installedPkgs = installed.associateBy { it.pkgName }
+    val langs = remember(available) {
+        val byCount = available.groupingBy { it.lang }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
+        listOf("all") + listOf("ar", "en").filter { it in byCount } + byCount.filter { it != "ar" && it != "en" }.take(14)
+    }
     val shown = available.filter {
-        filter.isBlank() || it.name.contains(filter, true) || it.lang.equals(filter, true)
+        (langSel == "all" || it.lang == langSel) && (query.isBlank() || it.name.contains(query, true))
     }
 
-    LazyColumn(modifier.fillMaxSize()) {
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
-            Column(Modifier.padding(12.dp)) {
-                Text("Repositories", style = MaterialTheme.typography.titleSmall)
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Extensions", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                IconButton(onClick = { manager.refreshAvailable(); manager.reloadInstalled() }) { Icon(Icons.Default.Refresh, null) }
+            }
+        }
+
+        item {
+            OutlinedTextField(
+                value = query, onValueChange = { query = it },
+                placeholder = { Text("Search extensions") },
+                leadingIcon = { Icon(Icons.Default.Search, null) },
+                singleLine = true, shape = RoundedCornerShape(50),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+        item {
+            GlassChips(
+                options = langs.map { Tr.t(LocalLang.current, langName(it)) },
+                selected = langs.indexOf(langSel).coerceAtLeast(0),
+                onSelect = { langSel = langs[it] },
+            )
+        }
+        repoError?.let { err -> item { Text(err, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) } }
+
+        if (updates.isNotEmpty()) {
+            item {
+                Heading("Updates available (${updates.size})") {
+                    Button(onClick = { manager.updateAll() }) { Text("Update all") }
+                }
+            }
+            items(updates, key = { "u" + it.pkgName }) { ext ->
+                val have = installedPkgs[ext.pkgName]
+                ExtCard {
+                    Column(Modifier.weight(1f)) {
+                        Text(ext.name, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text("v${have?.versionName}  >  v${ext.versionName}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    FilledTonalButton(onClick = { manager.install(ext) }) { Text("Update") }
+                }
+            }
+        }
+
+        item { Heading("Installed (${installed.size})") }
+        if (installed.isEmpty()) {
+            item { Text("Nothing installed yet.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+        }
+        items(installed, key = { "i" + it.pkgName }) { ext ->
+            ExtCard {
+                ext.icon?.let { Image(it.toBitmap(96, 96).asImageBitmap(), null, Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))) }
+                    ?: Avatar(ext.name, 44.dp)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(ext.name, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(
+                        "${langName(ext.lang)}  ·  v${ext.versionName}  ·  ${ext.sources.size} sources",
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                    )
+                }
+                val cfg = ext.sources.firstOrNull { app.zemon.SourcePrefsActivity.isConfigurable(it) }
+                if (cfg != null) IconButton(onClick = { app.zemon.SourcePrefsActivity.open(ctx, cfg.id) }) { Icon(Icons.Default.Settings, null) }
+                IconButton(onClick = { manager.uninstall(ext.pkgName) }) { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) }
+            }
+        }
+
+        item { Heading("Available (${shown.size})") }
+        items(shown, key = { "a" + it.pkgName }) { ext ->
+            val have = installedPkgs[ext.pkgName]
+            val st = states[ext.pkgName]
+            ExtCard {
+                Avatar(ext.name, 44.dp)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(ext.name, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(
+                        when (st) {
+                            InstallState.Downloading -> "Downloading…"
+                            InstallState.Installing -> "Installing…"
+                            is InstallState.Error -> "Error: ${st.message}"
+                            null -> "${langName(ext.lang)}  ·  v${ext.versionName}" + if (ext.isNsfw) "  ·  18+" else ""
+                        },
+                        fontSize = 12.sp, maxLines = 2,
+                        color = if (st is InstallState.Error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                val upToDate = have != null && have.versionCode >= ext.versionCode
+                val busy = st == InstallState.Downloading || st == InstallState.Installing
+                if (busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                else FilledTonalButton(enabled = !upToDate, onClick = { manager.install(ext) }) {
+                    Text(if (have == null) "Install" else if (upToDate) "Installed" else "Update")
+                }
+            }
+        }
+
+        item {
+            Heading("Repositories (${repos.size})") {
+                IconButton(onClick = { showRepos = !showRepos }) {
+                    Icon(if (showRepos) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
+                }
+            }
+        }
+        if (showRepos) item {
+            Column(Modifier.padding(horizontal = 16.dp)) {
                 repos.forEach { r ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         androidx.compose.material3.Text(r, Modifier.weight(1f), maxLines = 2, style = MaterialTheme.typography.bodySmall)
                         TextButton(onClick = {
                             repos = repos - r
@@ -65,7 +215,7 @@ fun ExtensionsTab(manager: ExtensionManager, modifier: Modifier) {
                     value = repo, onValueChange = { repo = it }, label = { Text("Add repository URL") },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                 )
-                Row {
+                Row(Modifier.padding(top = 8.dp)) {
                     Button(onClick = {
                         if (repo.isNotBlank()) { repos = (repos + repo.trim()).distinct(); manager.repoUrls = repos; repo = "" }
                         manager.refreshAvailable()
@@ -74,80 +224,7 @@ fun ExtensionsTab(manager: ExtensionManager, modifier: Modifier) {
                         Text("Reload installed")
                     }
                 }
-                repoError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                if (loading) Text("Loading…")
             }
-        }
-        if (updates.isNotEmpty()) {
-            item {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                ) {
-                    Text("Updates available (${updates.size})", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                    Button(onClick = { manager.updateAll() }) { Text("Update all") }
-                }
-            }
-            items(updates, key = { "u" + it.pkgName }) { ext ->
-                val have = installedPkgs[ext.pkgName]
-                ListItem(
-                    headlineContent = { androidx.compose.material3.Text(ext.name) },
-                    supportingContent = { androidx.compose.material3.Text("v${have?.versionName}  >  v${ext.versionName}") },
-                    trailingContent = { TextButton(onClick = { manager.install(ext) }) { Text("Update") } },
-                )
-            }
-        }
-        item { Text("Installed (${installed.size})", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(12.dp)) }
-        items(installed, key = { "i" + it.pkgName }) { ext ->
-            ListItem(
-                leadingContent = {
-                    ext.icon?.let { Image(it.toBitmap(96, 96).asImageBitmap(), null, Modifier.size(40.dp)) }
-                },
-                headlineContent = { Text(ext.name) },
-                supportingContent = { Text("${ext.lang} • v${ext.versionName} • ${ext.sources.size} sources") },
-                trailingContent = {
-                    Row {
-                        val cfg = ext.sources.firstOrNull { app.zemon.SourcePrefsActivity.isConfigurable(it) }
-                        if (cfg != null) {
-                            TextButton(onClick = { app.zemon.SourcePrefsActivity.open(ctx, cfg.id) }) { Text("Settings") }
-                        }
-                        TextButton(onClick = { manager.uninstall(ext.pkgName) }) { Text("Uninstall") }
-                    }
-                },
-            )
-        }
-        item {
-            Column(Modifier.padding(12.dp)) {
-                Text("Available (${available.size})", style = MaterialTheme.typography.titleSmall)
-                OutlinedTextField(
-                    value = filter, onValueChange = { filter = it }, label = { Text("Filter (name or language code, e.g. ar)") },
-                    singleLine = true, modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-        items(shown, key = { "a" + it.pkgName }) { ext ->
-            val have = installedPkgs[ext.pkgName]
-            val st = states[ext.pkgName]
-            ListItem(
-                headlineContent = { Text(ext.name) },
-                supportingContent = {
-                    Text(
-                        when (st) {
-                            InstallState.Downloading -> "Downloading…"
-                            InstallState.Installing -> "Installing…"
-                            is InstallState.Error -> "Error: ${st.message}"
-                            null -> "${ext.lang} • v${ext.versionName}" + if (ext.isNsfw) " • 18+" else ""
-                        },
-                    )
-                },
-                trailingContent = {
-                    val upToDate = have != null && have.versionCode >= ext.versionCode
-                    TextButton(
-                        enabled = !upToDate && st != InstallState.Downloading && st != InstallState.Installing,
-                        onClick = { manager.install(ext) },
-                    ) { Text(if (have == null) "Install" else if (upToDate) "Installed" else "Update") }
-                },
-            )
         }
     }
 }

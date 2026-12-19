@@ -4,6 +4,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -254,6 +255,7 @@ fun GlassChips(options: List<String>, selected: Int, onSelect: (Int) -> Unit, tr
 
 // ---------------------------------------------------------------- poster
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun GlassPosterCard(
     title: String,
@@ -261,11 +263,12 @@ fun GlassPosterCard(
     thumb: String?,
     headers: NetworkHeaders?,
     progress: Float? = null,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val shape = RoundedCornerShape(18.dp)
-    Column(Modifier.clickable(interactionSource = MutableInteractionSource(), indication = null, onClick = onClick)) {
+    Column(Modifier.combinedClickable(interactionSource = MutableInteractionSource(), indication = null, onLongClick = onLongClick, onClick = onClick)) {
         Box(
             Modifier
                 .fillMaxWidth()

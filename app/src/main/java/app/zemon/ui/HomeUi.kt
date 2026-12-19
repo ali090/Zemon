@@ -75,6 +75,7 @@ fun HomeTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav: Na
     val favorites = library.filter { it.favorite }
     var showPicker by remember { mutableStateOf(false) }
     var showProfiles by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<app.zemon.data.HistoryEntry?>(null) }
 
     var chip by remember { mutableStateOf(0) } // 0 = All, otherwise index+1 into shownSources
     val lang = LocalLang.current
@@ -152,6 +153,7 @@ fun HomeTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav: Na
                     GlassPosterCard(
                         title = hh.animeTitle, subtitle = hh.episodeName, thumb = hh.thumb,
                         headers = rememberHeaders(sourceById[hh.sourceId]), progress = hh.fraction,
+                        onLongClick = { removing = hh },
                         onClick = { nav.push(Screen.Details(hh.sourceId, hh.toAnime())) },
                     )
                 }
@@ -191,6 +193,18 @@ fun HomeTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav: Na
 
         val rows = if (chip == 0) shownSources else shownSources.getOrNull(chip - 1)?.let { listOf(it) } ?: shownSources
         items(rows, key = { "src" + it.id }) { source -> SourceRow(source, nav) }
+    }
+
+    removing?.let { hh ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text("Remove from continue watching?") },
+            text = { Text(hh.animeTitle, maxLines = 2) },
+            confirmButton = {
+                TextButton(onClick = { store.removeFromContinue(hh.sourceId, hh.animeUrl); removing = null }) { Text("Remove") }
+            },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } },
+        )
     }
 
     if (showPicker) {

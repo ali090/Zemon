@@ -133,6 +133,11 @@ class Store(private val context: Context) {
     val lang: StateFlow<String> = _lang
     fun setLang(l: String) { _lang.value = l; meta.edit().putString("lang", l).apply() }
 
+    /** Unlocked with the cheat code in Settings; shows 18+ extensions. */
+    private val _adult = MutableStateFlow(meta.getBoolean("adult", false))
+    val adult: StateFlow<Boolean> = _adult
+    fun setAdult(v: Boolean) { _adult.value = v; meta.edit().putBoolean("adult", v).apply() }
+
     init { loadActive() }
 
     private fun <T> readList(key: String, ser: kotlinx.serialization.KSerializer<List<T>>): List<T> =
@@ -283,6 +288,10 @@ class Store(private val context: Context) {
     }
 
     fun clearHistory() = saveHist(emptyList())
+
+    /** Removes an anime from "Continue watching" (drops its unfinished history entries). */
+    fun removeFromContinue(sourceId: Long, animeUrl: String) =
+        saveHist(_history.value.filterNot { it.sourceId == sourceId && it.animeUrl == animeUrl && !it.finished })
 
     /** Manual "mark as watched / unwatched" for one episode. */
     fun setWatched(sourceId: Long, anime: SAnime, episode: SEpisode, watched: Boolean) {
