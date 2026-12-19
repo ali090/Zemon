@@ -1,6 +1,7 @@
 package app.zemon.ui
 
 import androidx.compose.foundation.clickable
+import coil3.network.httpHeaders
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
@@ -118,7 +119,7 @@ fun HomeTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav: Na
                     val heroHeaders = rememberHeaders(sourceById[hero.sourceId])
                     coil3.compose.AsyncImage(
                         model = coil3.request.ImageRequest.Builder(heroCtx).data(hero.thumb)
-                            .apply { heroHeaders?.let { coil3.network.httpHeaders(it) } }.build(),
+                            .apply { heroHeaders?.let { httpHeaders(it) } }.build(),
                         contentDescription = null,
                         contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),

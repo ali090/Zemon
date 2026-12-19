@@ -25,6 +25,7 @@ import app.zemon.ui.ErrorLogScreen
 import app.zemon.ui.WebViewScreen
 import app.zemon.ui.PlayerState
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
