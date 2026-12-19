@@ -3,6 +3,12 @@ package app.zemon.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -72,13 +78,22 @@ fun HomeTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav: Na
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    "Zemon",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.weight(1f),
-                )
+                Column(Modifier.weight(1f)) {
+                    val who = profiles.firstOrNull { it.id == activeId }?.name.orEmpty()
+                    val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+                    val greet = when { hour < 5 -> "Good night"; hour < 12 -> "Good morning"; hour < 18 -> "Good afternoon"; else -> "Good evening" }
+                    Text(
+                        Tr.t(LocalLang.current, greet).let { g -> if (who.isBlank()) g else "$g، $who" },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        "Zemon",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
                 IconButton(onClick = { showPicker = true }) { Icon(Icons.Default.Extension, null) }
                 IconButton(onClick = { nav.push(Screen.Downloads) }) { Icon(Icons.Default.Download, null) }
                 IconButton(onClick = { nav.push(Screen.Settings) }) { Icon(Icons.Default.Settings, null) }
@@ -90,6 +105,48 @@ fun HomeTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav: Na
         }
 
         if (continueList.isNotEmpty()) {
+            item {
+                val hero = continueList.first()
+                Box(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
+                        .height(210.dp)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .clickable { nav.push(Screen.Details(hero.sourceId, hero.toAnime())) },
+                ) {
+                    val heroCtx = androidx.compose.ui.platform.LocalContext.current
+                    val heroHeaders = rememberHeaders(sourceById[hero.sourceId])
+                    coil3.compose.AsyncImage(
+                        model = coil3.request.ImageRequest.Builder(heroCtx).data(hero.thumb)
+                            .apply { heroHeaders?.let { coil3.network.httpHeaders(it) } }.build(),
+                        contentDescription = null,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                listOf(androidx.compose.ui.graphics.Color.Transparent, androidx.compose.ui.graphics.Color(0xE6000000)),
+                            ),
+                        ),
+                    )
+                    Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
+                        Text("Continue watching", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        Text(
+                            hero.animeTitle, maxLines = 2, color = androidx.compose.ui.graphics.Color.White,
+                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                        )
+                        Text(hero.episodeName, maxLines = 1, color = androidx.compose.ui.graphics.Color(0xCCFFFFFF), style = MaterialTheme.typography.bodySmall)
+                        androidx.compose.material3.Button(
+                            onClick = { nav.push(Screen.Details(hero.sourceId, hero.toAnime())) },
+                            modifier = Modifier.padding(top = 8.dp),
+                        ) {
+                            Icon(Icons.Default.PlayArrow, null)
+                            Text("Watch now", modifier = Modifier.padding(start = 4.dp))
+                        }
+                    }
+                }
+            }
             item { SectionTitle("Continue watching") }
             item {
                 PosterRow(continueList, key = { it.sourceId.toString() + it.animeUrl }) { h ->
