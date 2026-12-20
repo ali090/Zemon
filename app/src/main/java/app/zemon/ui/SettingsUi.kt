@@ -208,6 +208,19 @@ fun SettingsScreen(manager: ExtensionManager, store: Store, nav: Nav, asTab: Boo
                         }
                     }
                 }
+                val fs by store.fontScale.collectAsState()
+                Text("Text size")
+                androidx.compose.foundation.lazy.LazyRow(
+                    Modifier.padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(listOf(0.85f, 1f, 1.15f, 1.3f, 1.5f)) { v ->
+                        androidx.compose.material3.FilterChip(
+                            selected = fs == v, onClick = { store.setFontScale(v) },
+                            label = { Text("${(v * 100).toInt()}%") },
+                        )
+                    }
+                }
                 Text("Accent color")
                 Row(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     AccentPresets.forEach { p ->
@@ -216,7 +229,7 @@ fun SettingsScreen(manager: ExtensionManager, store: Store, nav: Nav, asTab: Boo
                                 .size(34.dp)
                                 .clip(CircleShape)
                                 .background(Color(p))
-                                .border(if (p == accent) 3.dp else 0.dp, Color.White, CircleShape)
+                                .border(if (p == accent) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
                                 .clickable { store.setAccent(p) },
                         ) {}
                     }
@@ -298,6 +311,36 @@ fun SettingsScreen(manager: ExtensionManager, store: Store, nav: Nav, asTab: Boo
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { nav.push(Screen.Downloads) }) { Text("Open downloads") }
                     OutlinedButton(onClick = { dm.deleteAll() }) { Text("Delete all") }
+                }
+            }
+
+            Section("Network") {
+                val np = remember { Injekt.get<eu.kanade.tachiyomi.network.NetworkPreferences>() }
+                var doh by remember { mutableStateOf(np.dohProvider().get()) }
+                Text("DNS over HTTPS")
+                androidx.compose.foundation.lazy.LazyRow(
+                    Modifier.padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(listOf(-1 to "Off", 1 to "Cloudflare", 2 to "Google", 3 to "AdGuard", 4 to "Quad9")) { (v, n) ->
+                        androidx.compose.material3.FilterChip(
+                            selected = doh == v,
+                            onClick = { doh = v; np.dohProvider().set(v); toast("Restart the app to apply") },
+                            label = { Text(n) },
+                        )
+                    }
+                }
+                var ua by remember { mutableStateOf(np.defaultUserAgent().get()) }
+                OutlinedTextField(
+                    value = ua, onValueChange = { ua = it }, label = { Text("User-Agent") },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
+                Row(Modifier.padding(top = 8.dp)) {
+                    Button(onClick = { np.defaultUserAgent().set(ua.trim()); toast("Saved") }) { Text("Save") }
+                    OutlinedButton(
+                        onClick = { np.defaultUserAgent().delete(); ua = np.defaultUserAgent().get(); toast("Saved") },
+                        modifier = Modifier.padding(start = 8.dp),
+                    ) { Text("Reset") }
                 }
             }
 

@@ -37,7 +37,7 @@ val ThemePresets = listOf(
 fun themeById(id: String) = ThemePresets.firstOrNull { it.id == id } ?: ThemePresets[0]
 
 @Composable
-fun ZemonTheme(accent: Int, amoled: Boolean, lang: String, themeId: String = "midnight", content: @Composable () -> Unit) {
+fun ZemonTheme(accent: Int, amoled: Boolean, lang: String, themeId: String = "midnight", fontScale: Float = 1f, content: @Composable () -> Unit) {
     val p = themeById(themeId)
     val primary = Color(accent)
     val onPrimary = if (primary.luminance() > 0.5f) Color.Black else Color.White
@@ -69,7 +69,10 @@ fun ZemonTheme(accent: Int, amoled: Boolean, lang: String, themeId: String = "mi
         surfaceContainerHighest = surfaceHigh,
         outlineVariant = outline,
     )
+    val dens = androidx.compose.ui.platform.LocalDensity.current
     androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.material3.LocalContentColor provides text,
+        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(dens.density, dens.fontScale * fontScale),
         LocalLang provides lang,
         androidx.compose.ui.platform.LocalLayoutDirection provides
             if (lang == "ar") androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr,

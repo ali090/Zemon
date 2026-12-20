@@ -67,9 +67,10 @@ class MainActivity : ComponentActivity() {
             val accent by store.accent.collectAsState()
             val amoled by store.amoled.collectAsState()
             val themeId by store.theme.collectAsState()
+            val fontScale by store.fontScale.collectAsState()
             val lang by store.lang.collectAsState()
             val updates by manager.updates.collectAsState()
-            ZemonTheme(accent, amoled, lang, themeId) {
+            ZemonTheme(accent, amoled, lang, themeId, fontScale) {
                 var tab by remember { mutableIntStateOf(0) }
                 var stack by remember { mutableStateOf(listOf<Screen>()) }
                 val top = stack.lastOrNull()
@@ -84,7 +85,7 @@ class MainActivity : ComponentActivity() {
                 val floatingBar = true
                 val bgColor = androidx.compose.ui.graphics.Color.Transparent
                 val body: @Composable () -> Unit = {
-                androidx.compose.material3.Surface(color = bgColor) {
+                androidx.compose.material3.Surface(color = bgColor, contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onBackground) {
                     when (top) {
                         null -> {
                             val wide = app.zemon.ui.isWide()
@@ -112,6 +113,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
+                        is Screen.Search -> SearchScreen(manager, top.query, nav)
                         is Screen.Source -> SourceScreen(manager, top.sourceId, top.query, nav)
                         is Screen.Details -> DetailsScreen(manager, store, top.sourceId, top.anime, nav)
                         is Screen.Watch -> WatchScreen(manager, store, top.sourceId, top.anime, top.episodes, top.index, nav)

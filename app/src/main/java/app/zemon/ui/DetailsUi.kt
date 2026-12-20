@@ -46,6 +46,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -115,6 +118,8 @@ fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initi
     var descending by remember { mutableStateOf(true) }
     var expandDesc by remember { mutableStateOf(false) }
     var unwatchedOnly by remember { mutableStateOf(false) }
+    var hideFiller by remember { mutableStateOf(false) }
+    val epHeaders = rememberHeaders(source)
     var menu by remember { mutableStateOf(false) }
     var epMenu by remember { mutableStateOf<SEpisode?>(null) }
 
@@ -174,7 +179,7 @@ fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initi
                         if (i < 0) 0 else if (last.finished && i + 1 < eps.size) i + 1 else i
                     }
                 }
-                val ordered2 = if (unwatchedOnly) eps.filter { watched[it.url]?.finished != true } else eps
+                val ordered2 = eps.filter { (!unwatchedOnly || watched[it.url]?.finished != true) && (!hideFiller || !it.fillermark) }
                 val shown = if (descending) ordered2.asReversed() else ordered2
                 fun doDownload(list: List<SEpisode>, q: Int) {
                     if (source == null) return
@@ -253,9 +258,16 @@ fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initi
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 items(genres) { g ->
-                                    androidx.compose.material3.AssistChip(onClick = { nav.push(Screen.Source(sourceId, g)) }, label = { Text(g) })
+                                    androidx.compose.material3.AssistChip(onClick = { nav.push(Screen.Search(g)) }, label = { Text(g) })
                                 }
                             }
+                        }
+                        androidx.compose.material3.TextButton(
+                            onClick = { nav.push(Screen.Search(anime.title)) },
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                        ) {
+                            Icon(Icons.Default.Search, null, Modifier.size(18.dp))
+                            Text("Find in other sources", modifier = Modifier.padding(start = 6.dp))
                         }
                         val link = remember(anime, source) {
                             runCatching { (source as? eu.kanade.tachiyomi.animesource.online.AnimeHttpSource)?.getAnimeUrl(anime) }.getOrNull()
@@ -302,6 +314,13 @@ fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initi
                                     selected = unwatchedOnly, onClick = { unwatchedOnly = !unwatchedOnly },
                                     label = { Text("Unwatched only") },
                                 )
+                                if (eps.any { it.fillermark }) {
+                                    androidx.compose.material3.FilterChip(
+                                        selected = hideFiller, onClick = { hideFiller = !hideFiller },
+                                        label = { Text("Hide filler") },
+                                        modifier = Modifier.padding(start = 6.dp),
+                                    )
+                                }
                                 IconButton(onClick = { descending = !descending }) { Icon(Icons.Default.SwapVert, null) }
                                 Box {
                                     IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, null) }
@@ -342,14 +361,40 @@ fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initi
                         val dim = h?.finished == true
                         ListItem(
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            leadingContent = ep.preview_url?.takeIf { it.isNotBlank() }?.let { pu ->
+                                @Composable {
+                                    AsyncImage(
+                                        model = ImageRequest.Builder(LocalContext.current).data(pu)
+                                            .apply { epHeaders?.let { httpHeaders(it) } }.build(),
+                                        contentDescription = null,
+                                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                        modifier = Modifier.size(width = 96.dp, height = 54.dp)
+                                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)),
+                                    )
+                                }
+                            },
                             headlineContent = {
-                                Text(
-                                    ep.name,
-                                    color = if (dim) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        ep.name, modifier = Modifier.weight(1f, fill = false),
+                                        color = if (dim) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    if (ep.fillermark) {
+                                        Text(
+                                            "Filler", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.padding(start = 8.dp)
+                                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
+                                                .background(MaterialTheme.colorScheme.secondaryContainer)
+                                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
                             },
                             supportingContent = {
                                 Column {
+                                    ep.summary?.takeIf { it.isNotBlank() }?.let {
+                                        Text(it, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    }
                                     ep.scanlator?.takeIf { it.isNotBlank() }?.let { Text(it) }
                                     if (h != null && !h.finished) {
                                         LinearProgressIndicator(

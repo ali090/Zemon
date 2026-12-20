@@ -48,6 +48,15 @@ fun ErrorLogScreen(nav: Nav) {
                 (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
                     .setPrimaryClip(ClipData.newPlainText("errors", text))
             }) { Text("Copy all") }
+            TextButton(onClick = {
+                val text = items.joinToString("\n\n") { "[${fmt.format(Date(it.time))}] ${it.source} / ${it.action}\n${it.message}\n${it.trace}" }
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(android.content.Intent.EXTRA_SUBJECT, "Zemon error log")
+                    putExtra(android.content.Intent.EXTRA_TEXT, text)
+                }
+                ctx.startActivity(android.content.Intent.createChooser(send, null))
+            }) { Text("Share") }
             TextButton(onClick = { log.clear() }) { Text("Clear") }
         }
         if (items.isEmpty()) {

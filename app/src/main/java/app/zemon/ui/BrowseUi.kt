@@ -129,6 +129,16 @@ fun BrowseTab(manager: ExtensionManager, modifier: Modifier, nav: Nav) {
 }
 
 @Composable
+fun SearchScreen(manager: app.zemon.ext.ExtensionManager, query: String, nav: Nav) {
+    val installed by manager.installed.collectAsState()
+    val sources = installed.flatMap { it.sources }.filterIsInstance<eu.kanade.tachiyomi.animesource.AnimeCatalogueSource>()
+    Column(Modifier.fillMaxSize()) {
+        Bar("Search: $query", nav.pop)
+        GlobalSearch(sources, query, nav)
+    }
+}
+
+@Composable
 private fun GlobalSearch(sources: List<AnimeSource>, query: String, nav: Nav) {
     val results = remember(query, sources.size) { mutableStateMapOf<Long, List<SAnime>>() }
     val errors = remember(query, sources.size) { mutableStateMapOf<Long, String>() }

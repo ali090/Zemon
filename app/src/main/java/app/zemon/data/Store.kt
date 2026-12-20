@@ -133,6 +133,10 @@ class Store(private val context: Context) {
     val lang: StateFlow<String> = _lang
     fun setLang(l: String) { _lang.value = l; meta.edit().putString("lang", l).apply() }
 
+    private val _fontScale = MutableStateFlow(meta.getFloat("font_scale", 1f))
+    val fontScale: StateFlow<Float> = _fontScale
+    fun setFontScale(v: Float) { _fontScale.value = v; meta.edit().putFloat("font_scale", v).apply() }
+
     /** Unlocked with the cheat code in Settings; shows 18+ extensions. */
     private val _adult = MutableStateFlow(meta.getBoolean("adult", false))
     val adult: StateFlow<Boolean> = _adult

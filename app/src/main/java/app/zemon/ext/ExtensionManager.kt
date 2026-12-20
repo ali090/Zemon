@@ -78,6 +78,18 @@ class ExtensionManager(private val context: Context) {
         }
     }
 
+    /** Safe mode: listen for package changes and fetch repositories, but do not load installed extensions yet. */
+    fun initLight() {
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addDataScheme("package")
+        }
+        context.registerReceiver(packageReceiver, filter)
+        refreshAvailable()
+    }
+
     fun init() {
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)

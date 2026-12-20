@@ -44,7 +44,7 @@ class ZemonApp : Application(), SingletonImageLoader.Factory {
         Injekt.addSingleton(DownloadManager(this))
         Injekt.addSingleton(ExtensionManager(this))
 
-        Injekt.get<ExtensionManager>().init()
+        if (app.zemon.data.SafeMode.detect(this, CRASH_FILE)) Injekt.get<ExtensionManager>().initLight() else Injekt.get<ExtensionManager>().init()
     }
 
     /** Writes the stack trace of an uncaught crash to a file; MainActivity shows it on the next launch. */

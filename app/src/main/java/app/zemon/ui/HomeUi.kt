@@ -97,7 +97,36 @@ fun HomeTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav: Na
         out
     }
 
+    val safe by app.zemon.data.SafeMode.active.collectAsState()
     LazyColumn(modifier.fillMaxSize()) {
+        if (safe) item {
+            Column(
+                Modifier.fillMaxWidth().padding(16.dp)
+                    .glass(androidx.compose.foundation.shape.RoundedCornerShape(18.dp), base = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f))
+                    .padding(16.dp),
+            ) {
+                Text("Safe mode", fontWeight = FontWeight.Bold)
+                Text(
+                    "The app crashed because of an extension, so extensions were not loaded.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                app.zemon.data.SafeMode.culpritName?.let {
+                    Text("Suspected: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+                Row(Modifier.padding(top = 8.dp)) {
+                    androidx.compose.material3.Button(onClick = {
+                        app.zemon.data.SafeMode.active.value = false
+                        manager.reloadInstalled()
+                    }) { Text("Load extensions") }
+                    app.zemon.data.SafeMode.culpritPkg?.let { pkg ->
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = { manager.uninstall(pkg); app.zemon.data.SafeMode.culpritPkg = null },
+                            modifier = Modifier.padding(start = 8.dp),
+                        ) { Text("Uninstall suspect") }
+                    }
+                }
+            }
+        }
         item {
             Row(
                 Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 12.dp),
