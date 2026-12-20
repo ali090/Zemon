@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import coil3.network.httpHeaders
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.filled.Favorite
@@ -157,7 +158,7 @@ fun LibraryTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav:
                         ) {
                             coil3.compose.AsyncImage(
                                 model = coil3.request.ImageRequest.Builder(lctx).data(e.thumb)
-                                    .apply { hdr?.let { coil3.network.httpHeaders(it) } }.build(),
+                                    .apply { hdr?.let { httpHeaders(it) } }.build(),
                                 contentDescription = null,
                                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                                 modifier = Modifier.size(width = 52.dp, height = 74.dp)
