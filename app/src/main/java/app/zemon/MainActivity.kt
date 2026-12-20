@@ -47,6 +47,7 @@ import app.zemon.ui.HomeTab
 import app.zemon.ui.LibraryTab
 import app.zemon.ui.Nav
 import app.zemon.ui.Screen
+import app.zemon.ui.SearchScreen
 import app.zemon.ui.SettingsScreen
 import app.zemon.ui.SourceScreen
 import app.zemon.ui.WatchScreen
