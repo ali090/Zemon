@@ -108,12 +108,40 @@ class MainActivity : ComponentActivity() {
                 var tab by remember { mutableIntStateOf(0) }
                 var stack by remember { mutableStateOf(listOf<Screen>()) }
                 val top = stack.lastOrNull()
-                BackHandler(enabled = stack.isNotEmpty()) { stack = stack.dropLast(1) }
+                val wideScreen = app.zemon.ui.isWide()
+                // On wide screens an anime opened from Browse / Search shows next to the list.
+                var paneDetail by remember { mutableStateOf<Screen.Details?>(null) }
+                BackHandler(enabled = stack.isNotEmpty() || paneDetail != null) {
+                    if (paneDetail != null) paneDetail = null else stack = stack.dropLast(1)
+                }
                 val nav = Nav(
-                    push = { stack = stack + it },
-                    pop = { stack = stack.dropLast(1) },
-                    openTab = { tab = it; stack = emptyList() },
+                    push = { sc ->
+                        if (wideScreen && sc is Screen.Details && (top is Screen.Source || top is Screen.Search)) paneDetail = sc
+                        else stack = stack + sc
+                    },
+                    pop = { paneDetail = null; stack = stack.dropLast(1) },
+                    openTab = { tab = it; stack = emptyList(); paneDetail = null },
                 )
+                val paneNav = Nav(
+                    push = { sc -> if (sc !is Screen.Watch) paneDetail = null; stack = stack + sc },
+                    pop = { paneDetail = null },
+                    openTab = { tab = it; stack = emptyList(); paneDetail = null },
+                )
+                @androidx.compose.runtime.Composable
+                fun Split(content: @androidx.compose.runtime.Composable () -> Unit) {
+                    if (!wideScreen) { content(); return }
+                    val d = paneDetail
+                    Row(Modifier.fillMaxSize()) {
+                        Box(Modifier.weight(if (d != null) 0.45f else 1f).fillMaxSize()) { content() }
+                        if (d != null) {
+                            Box(Modifier.weight(0.55f).fillMaxSize()) {
+                                androidx.compose.runtime.key(d.sourceId, d.anime.url) {
+                                    DetailsScreen(manager, store, d.sourceId, d.anime, paneNav)
+                                }
+                            }
+                        }
+                    }
+                }
                 CrashDialog()
                 androidx.compose.runtime.LaunchedEffect(pendingShare) {
                     pendingShare?.let { nav.push(Screen.Search(it)); pendingShare = null }
@@ -153,8 +181,8 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        is Screen.Search -> SearchScreen(manager, top.query, nav)
-                        is Screen.Source -> SourceScreen(manager, top.sourceId, top.query, nav)
+                        is Screen.Search -> Split { SearchScreen(manager, top.query, nav) }
+                        is Screen.Source -> Split { SourceScreen(manager, top.sourceId, top.query, nav) }
                         is Screen.Details -> DetailsScreen(manager, store, top.sourceId, top.anime, nav)
                         is Screen.Watch -> WatchScreen(manager, store, top.sourceId, top.anime, top.episodes, top.index, nav)
                         Screen.Settings -> SettingsScreen(manager, store, nav)
