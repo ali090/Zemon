@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -124,7 +125,7 @@ fun BrowseTab(manager: ExtensionManager, modifier: Modifier, nav: Nav) {
                         trailingContent = {
                             androidx.compose.material3.IconButton(onClick = { store.togglePin(s.id) }) {
                                 androidx.compose.material3.Icon(
-                                    androidx.compose.material.icons.Icons.Default.Star, null,
+                                    Icons.Default.Star, null,
                                     tint = if (s.id in pinned) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
                                 )
