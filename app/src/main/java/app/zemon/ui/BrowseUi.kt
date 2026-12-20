@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.foundation.layout.Column
@@ -254,6 +255,11 @@ fun SourceScreen(manager: ExtensionManager, sourceId: Long, initialQuery: String
 
     Column(Modifier.fillMaxSize()) {
         Bar(source.name, nav.pop) {
+            if (source is eu.kanade.tachiyomi.animesource.online.AnimeHttpSource) {
+                androidx.compose.material3.IconButton(onClick = { nav.push(Screen.Web(source.baseUrl)) }) {
+                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Default.Language, null)
+                }
+            }
             if (filters.isNotEmpty()) {
                 androidx.compose.material3.IconButton(onClick = { showFilters = true }) {
                     androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Default.FilterList, null)

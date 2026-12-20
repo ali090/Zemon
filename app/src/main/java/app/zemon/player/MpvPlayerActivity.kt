@@ -11,6 +11,10 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import android.media.AudioManager
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -96,6 +100,7 @@ class MpvPlayerActivity : ComponentActivity() {
     private var sid by mutableStateOf("no")
     private var aid by mutableStateOf("auto")
     private var remoteWake by mutableIntStateOf(0)
+    private var inPip by mutableStateOf(false)
     private var controlsShownFlag = true
     private val tracks = mutableStateListOf<Track>()
     private var aspectMode by mutableIntStateOf(0)
@@ -301,6 +306,16 @@ class MpvPlayerActivity : ComponentActivity() {
         var audioMenu by remember { mutableStateOf(false) }
         var subMenu by remember { mutableStateOf(false) }
         var locked by remember { mutableStateOf(false) }
+        var hud by remember { mutableStateOf<String?>(null) }
+        var hudTick by remember { mutableIntStateOf(0) }
+        val audio = remember { getSystemService(AUDIO_SERVICE) as AudioManager }
+        val maxVol = remember { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
+        var volF by remember { mutableFloatStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()) }
+        var bright by remember {
+            mutableFloatStateOf(window.attributes.screenBrightness.takeIf { it >= 0f } ?: 0.5f)
+        }
+        fun showHud(t: String) { hud = t; hudTick++ }
+        LaunchedEffect(hudTick) { if (hud != null) { delay(900); hud = null } }
         androidx.compose.runtime.SideEffect { controlsShownFlag = showControls }
         androidx.compose.runtime.LaunchedEffect(remoteWake) { if (remoteWake > 0) { showControls = true; tick++ } }
         val accent = MaterialTheme.colorScheme.primary
@@ -327,8 +342,51 @@ class MpvPlayerActivity : ComponentActivity() {
                             }
                         },
                     )
+                }
+                .pointerInput(locked) {
+                    if (locked) return@pointerInput
+                    var right = false
+                    detectVerticalDragGestures(
+                        onDragStart = { right = it.x > size.width / 2f },
+                        onVerticalDrag = { _, dy ->
+                            val delta = -dy / size.height * 1.3f
+                            if (right) {
+                                volF = (volF + delta * maxVol).coerceIn(0f, maxVol.toFloat())
+                                audio.setStreamVolume(AudioManager.STREAM_MUSIC, volF.toInt(), 0)
+                                showHud("Volume ${(volF / maxVol * 100).toInt()}%")
+                            } else {
+                                bright = (bright + delta).coerceIn(0.02f, 1f)
+                                val lp = window.attributes
+                                lp.screenBrightness = bright
+                                window.attributes = lp
+                                showHud("Brightness ${(bright * 100).toInt()}%")
+                            }
+                        },
+                    )
+                }
+                .pointerInput(locked) {
+                    if (locked) return@pointerInput
+                    var acc = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { acc = 0f },
+                        onHorizontalDrag = { _, dx ->
+                            acc += dx
+                            val secs = (acc / size.width * 120f).toInt()
+                            showHud((if (secs >= 0) "+" else "") + "${secs}s")
+                        },
+                        onDragEnd = { seekBy((acc / size.width * 120f).toInt()) },
+                    )
                 },
         ) {
+            hud?.let {
+                Text(
+                    it, color = Color.White,
+                    modifier = Modifier.align(Alignment.Center)
+                        .background(Color(0x99000000), CircleShape)
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                )
+            }
+            if (inPip) return@Box
             if (loading && errorText == null) {
                 CircularProgressIndicator(Modifier.align(Alignment.Center), color = accent)
             }
@@ -346,7 +404,7 @@ class MpvPlayerActivity : ComponentActivity() {
                         size = 52.dp, iconSize = 26.dp,
                     ) { locked = false; tick++ }
                 }
-            } else if (showControls || errorText != null) {
+            } else if ((showControls || errorText != null) && !inPip) {
                 PlayerControls(
                     title = intent.getStringExtra(EXTRA_TITLE).orEmpty(),
                     subtitle = "",
@@ -374,6 +432,7 @@ class MpvPlayerActivity : ComponentActivity() {
                     onLock = { locked = true; showControls = false },
                     onInteract = { tick++ },
                     topActions = {
+                        PlayerIconButton(Icons.Rounded.PictureInPictureAlt) { enterPip() }
                         Box {
                             PlayerIconButton(Icons.Rounded.Audiotrack) { audioMenu = true; tick++ }
                             DropdownMenu(expanded = audioMenu, onDismissRequest = { audioMenu = false }) {
@@ -443,9 +502,29 @@ class MpvPlayerActivity : ComponentActivity() {
         return super.dispatchKeyEvent(event)
     }
 
-    override fun onPause() {
-        if (loaded) runCatching { MPVLib.setPropertyBoolean("pause", true) }
-        super.onPause()
+    private fun enterPip() {
+        if (android.os.Build.VERSION.SDK_INT < 26 || !loaded) return
+        runCatching {
+            enterPictureInPictureMode(
+                android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(16, 9)).build(),
+            )
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (!paused) enterPip()
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inPip = isInPictureInPictureMode
+    }
+
+    override fun onStop() {
+        // In Picture-in-Picture the activity is paused but must keep playing.
+        if (loaded && !inPip) runCatching { MPVLib.setPropertyBoolean("pause", true) }
+        super.onStop()
     }
 
     override fun onDestroy() {

@@ -43,7 +43,7 @@ fun WebViewScreen(url: String, nav: Nav) {
 
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text("Verification", maxLines = 1) },
+            title = { Text("Verification / Log in", maxLines = 1) },
             navigationIcon = {
                 IconButton(onClick = nav.pop) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) }
             },

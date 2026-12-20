@@ -70,6 +70,7 @@ import coil3.request.ImageRequest
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -121,6 +122,10 @@ fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initi
     var hideFiller by remember { mutableStateOf(false) }
     val epHeaders = rememberHeaders(source)
     var menu by remember { mutableStateOf(false) }
+    var jumpDialog by remember { mutableStateOf(false) }
+    var jumpText by remember { mutableStateOf("") }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val uiScope = androidx.compose.runtime.rememberCoroutineScope()
     var epMenu by remember { mutableStateOf<SEpisode?>(null) }
     val ctxD = LocalContext.current
     val langD = LocalLang.current
@@ -195,7 +200,33 @@ fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initi
                 pendingDl?.let { list ->
                     QualityDialog(list.size, onPick = { q -> pendingDl = null; doDownload(list, q) }, onDismiss = { pendingDl = null })
                 }
-                LazyColumn(Modifier.fillMaxSize()) {
+                if (jumpDialog) {
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { jumpDialog = false },
+                        title = { Text("Go to episode") },
+                        text = {
+                            androidx.compose.material3.OutlinedTextField(
+                                value = jumpText, onValueChange = { jumpText = it.filter { c -> c.isDigit() || c == '.' } },
+                                singleLine = true, placeholder = { Text("Episode number") },
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                val n = jumpText.toFloatOrNull()
+                                jumpDialog = false
+                                if (n != null) {
+                                    val i = shown.indexOfFirst { it.episode_number == n }
+                                        .takeIf { it >= 0 }
+                                        ?: shown.indexOfFirst { Regex("(?<![0-9.])" + Regex.escape(jumpText) + "(?![0-9])").containsMatchIn(it.name) }
+                                    if (i >= 0) uiScope.launch { listState.animateScrollToItem(i + 1) }
+                                }
+                            }) { Text("Go") }
+                        },
+                        dismissButton = { TextButton(onClick = { jumpDialog = false }) { Text("Cancel") } },
+                    )
+                }
+                LazyColumn(Modifier.fillMaxSize(), state = listState) {
                     item {
                         Row(Modifier.padding(16.dp)) {
                             val ctx = LocalContext.current
@@ -337,6 +368,10 @@ fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initi
                                     IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, null) }
                                     androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                         val unwatched = eps.filter { watched[it.url]?.finished != true }
+                                        androidx.compose.material3.DropdownMenuItem(
+                                            text = { Text("Go to episode") },
+                                            onClick = { menu = false; jumpText = ""; jumpDialog = true },
+                                        )
                                         androidx.compose.material3.DropdownMenuItem(
                                             text = { Text("Download all") },
                                             onClick = { menu = false; download(eps) },

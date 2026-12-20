@@ -11,6 +11,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -97,6 +99,10 @@ fun DownloadsContent(manager: ExtensionManager, nav: Nav) {
                                     IconButton(onClick = {
                                         nav.push(Screen.Watch(e.sourceId, e.toAnime(), listOf(e.toEpisode()), 0))
                                     }) { Icon(Icons.Default.PlayArrow, null) }
+                                }
+                                if (e.status == DlStatus.QUEUED) {
+                                    IconButton(onClick = { dm.move(e.id, -1) }) { Icon(Icons.Default.KeyboardArrowUp, null) }
+                                    IconButton(onClick = { dm.move(e.id, 1) }) { Icon(Icons.Default.KeyboardArrowDown, null) }
                                 }
                                 if (e.status == DlStatus.DOWNLOADING || e.status == DlStatus.QUEUED) {
                                     IconButton(onClick = { dm.pause(e.id) }) { Icon(Icons.Default.Pause, null) }

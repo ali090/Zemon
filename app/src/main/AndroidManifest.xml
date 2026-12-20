@@ -38,6 +38,8 @@
         <activity
             android:name=".player.MpvPlayerActivity"
             android:exported="false"
+            android:supportsPictureInPicture="true"
+            android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
             android:screenOrientation="sensorLandscape" />
 

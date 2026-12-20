@@ -149,6 +149,14 @@ class Store(private val context: Context) {
     fun setPinned(ids: Set<Long>) { _pinned.value = ids; meta.edit().putString("pinned", ids.joinToString(",")).apply() }
     fun togglePin(id: Long) = setPinned(if (id in _pinned.value) _pinned.value - id else _pinned.value + id)
 
+    private val _libSort = MutableStateFlow(meta.getString("lib_sort", "added") ?: "added")
+    val libSort: StateFlow<String> = _libSort
+    fun setLibSort(v: String) { _libSort.value = v; meta.edit().putString("lib_sort", v).apply() }
+
+    private val _libList = MutableStateFlow(meta.getBoolean("lib_list", false))
+    val libList: StateFlow<Boolean> = _libList
+    fun setLibList(v: Boolean) { _libList.value = v; meta.edit().putBoolean("lib_list", v).apply() }
+
     /** Settings captured by the last [importBackup]; the caller applies them. */
     var lastImportedSettings: Map<String, String> = emptyMap()
 

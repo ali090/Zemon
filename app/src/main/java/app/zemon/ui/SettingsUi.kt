@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -308,9 +309,55 @@ fun SettingsScreen(manager: ExtensionManager, store: Store, nav: Nav, asTab: Boo
                         androidx.compose.material3.FilterChip(selected = limit == g, onClick = { dm.setLimitGb(g) }, label = { Text(if (g == 0) "No limit" else "$g GB") })
                     }
                 }
+                val dlDir by dm.dir.collectAsState()
+                val vols = remember { dm.volumes() }
+                if (vols.size > 1) {
+                    Text("Download location", modifier = Modifier.padding(top = 12.dp))
+                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(vols) { v ->
+                            androidx.compose.material3.FilterChip(
+                                selected = dlDir == v.dir.absolutePath, onClick = { dm.setDir(v.dir.absolutePath) },
+                                label = { Text(v.label + " · " + formatBytes(v.dir.usableSpace) + " free") },
+                            )
+                        }
+                    }
+                    Text("Earlier downloads stay where they are.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { nav.push(Screen.Downloads) }) { Text("Open downloads") }
                     OutlinedButton(onClick = { dm.deleteAll() }) { Text("Delete all") }
+                }
+            }
+
+            Section("Storage") {
+                val scopeS = androidx.compose.runtime.rememberCoroutineScope()
+                var cacheBytes by remember { mutableStateOf(-1L) }
+                var tick by remember { mutableStateOf(0) }
+                androidx.compose.runtime.LaunchedEffect(tick) {
+                    cacheBytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        ctx.cacheDir.walkTopDown().filter { it.isFile }.sumOf { it.length() } +
+                            (ctx.externalCacheDir?.walkTopDown()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L)
+                    }
+                }
+                Text("Cache (images, network): " + if (cacheBytes < 0) "…" else formatBytes(cacheBytes))
+                Text("Downloaded episodes: " + formatBytes(dm.totalBytes()), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        scopeS.launch {
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                listOfNotNull(ctx.cacheDir, ctx.externalCacheDir).forEach { d ->
+                                    d.listFiles()?.filter { it.name != "ext-downloads" }?.forEach { it.deleteRecursively() }
+                                }
+                            }
+                            runCatching { coil3.SingletonImageLoader.get(ctx).memoryCache?.clear() }
+                            tick++
+                            toast("Cache cleared")
+                        }
+                    }) { Text("Clear cache") }
+                    OutlinedButton(onClick = {
+                        dm.setAutoDelete(true); dm.deleteWatched()
+                        toast("Watched downloads deleted")
+                    }) { Text("Delete watched downloads") }
                 }
             }
 

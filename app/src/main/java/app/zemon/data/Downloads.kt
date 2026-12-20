@@ -68,7 +68,9 @@ class DownloadManager(private val context: Context) {
 
     private val network: NetworkHelper by injectLazy()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val gate = Semaphore(2)
+    private val waiting = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val slotLock = Any()
+    private var running = 0
     private val jobs = HashMap<String, Job>()
     private val json = Json { ignoreUnknownKeys = true }
     private val ser = ListSerializer(DownloadEntry.serializer())
@@ -102,6 +104,24 @@ class DownloadManager(private val context: Context) {
     private val _quality = MutableStateFlow(sp.getInt("quality", -1))
     val quality: StateFlow<Int> = _quality
     fun setQuality(v: Int) { _quality.value = v; sp.edit().putInt("quality", v).apply() }
+
+    // ---- storage location (app-specific dir of a chosen volume: internal or SD card) ----
+    class Volume(val label: String, val dir: File)
+
+    fun volumes(): List<Volume> {
+        val dirs = runCatching { context.getExternalFilesDirs(null).filterNotNull() }.getOrDefault(emptyList())
+        val list = dirs.mapIndexed { i, d -> Volume(if (i == 0) "Internal storage" else "SD card" + if (i > 1) " $i" else "", d) }
+        return list.ifEmpty { listOf(Volume("Internal storage", context.filesDir)) }
+    }
+
+    private val _dir = MutableStateFlow(sp.getString("dir", null) ?: volumes().first().dir.absolutePath)
+    val dir: StateFlow<String> = _dir
+    fun setDir(path: String) { _dir.value = path; sp.edit().putString("dir", path).apply() }
+
+    private fun baseDir(): File {
+        val f = File(_dir.value)
+        return if (volumes().any { it.dir.absolutePath == f.absolutePath } && (f.exists() || f.mkdirs())) f else volumes().first().dir
+    }
 
     private fun metered(): Boolean = runCatching {
         (context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).isActiveNetworkMetered
@@ -176,7 +196,7 @@ class DownloadManager(private val context: Context) {
                 mutate(id) { it.copy(status = DlStatus.QUEUED, error = "Waiting for Wi-Fi") }
                 kotlinx.coroutines.delay(4000)
             }
-            gate.withPermit {
+            slot(id) {
                 var attempt = 0
                 while (true) {
                     try {
@@ -217,6 +237,44 @@ class DownloadManager(private val context: Context) {
                 }
             }
         }
+    }
+
+    /** Runs [block] when one of the 2 download slots is free and this entry is first in the list order. */
+    private suspend fun <T> slot(id: String, block: suspend () -> T): T {
+        waiting.add(id)
+        try {
+            while (true) {
+                val ok = synchronized(slotLock) {
+                    if (running < 2 && _entries.value.firstOrNull { it.id in waiting }?.id == id) {
+                        running++; waiting.remove(id); true
+                    } else false
+                }
+                if (ok) break
+                kotlinx.coroutines.delay(300)
+            }
+        } catch (t: Throwable) {
+            waiting.remove(id)
+            throw t
+        }
+        try {
+            return block()
+        } finally {
+            synchronized(slotLock) { running-- }
+        }
+    }
+
+    /** Moves a queued download up (-1) or down (+1) among the queued ones. */
+    fun move(id: String, delta: Int) {
+        _entries.update { l ->
+            val q = l.filter { it.status == DlStatus.QUEUED && it.id in waiting }
+            val qi = q.indexOfFirst { it.id == id }
+            val ti = qi + delta
+            if (qi < 0 || ti !in q.indices) return@update l
+            val a = l.indexOfFirst { it.id == id }
+            val b = l.indexOfFirst { it.id == q[ti].id }
+            l.toMutableList().also { java.util.Collections.swap(it, a, b) }
+        }
+        persist()
     }
 
     fun pauseAll() = _entries.value
@@ -270,7 +328,7 @@ class DownloadManager(private val context: Context) {
     }
 
     private fun target(id: String, video: Video): File {
-        val dir = File(context.getExternalFilesDir(null) ?: context.filesDir, "downloads")
+        val dir = File(baseDir(), "downloads")
         val ext = when {
             video.videoUrl.contains(".m3u8", true) -> "ts"
             else -> video.videoUrl.substringBefore('?').substringAfterLast('.', "mp4").takeIf { it.length in 2..4 } ?: "mp4"

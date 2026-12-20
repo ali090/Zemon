@@ -173,5 +173,14 @@ object Tr {
         "15 min" to "15 دقيقة", "30 min" to "30 دقيقة", "45 min" to "45 دقيقة", "60 min" to "60 دقيقة", "End of episode" to "نهاية الحلقة",
         "Add subtitle file (SRT / VTT / ASS)" to "إضافة ملف ترجمة (SRT / VTT / ASS)", "Sleep timer: paused" to "مؤقّت النوم: تم الإيقاف",
         "Play in external player" to "تشغيل بمشغّل خارجي", "No external player installed" to "لا يوجد مشغّل خارجي مثبّت", "Player engine" to "محرّك التشغيل", "Auto" to "تلقائي", "Auto: ExoPlayer first, then mpv (the engine Aniyomi uses) when a stream fails." to "تلقائي: ExoPlayer أولاً، ثم mpv (محرّك Aniyomi) عند فشل البث.", "Play with mpv" to "تشغيل بـ mpv", "Audio" to "الصوت", "Subtitles" to "الترجمة", "Fav" to "مفضلة", "Playback info" to "معلومات التشغيل", "Picture in picture" to "صورة داخل صورة", "Installed" to "مثبّتة", "Install failed" to "فشل التثبيت",
+        // v-next: library sort, jump, storage, login
+        "Recently added" to "المضافة حديثاً", "Oldest first" to "الأقدم أولاً", "A-Z" to "أ-ي", "Last watched" to "آخر مشاهدة",
+        "In progress only" to "قيد المشاهدة فقط", "Grid view" to "عرض شبكة", "List view" to "عرض قائمة",
+        "Go to episode" to "اذهب للحلقة", "Episode number" to "رقم الحلقة", "Go" to "اذهب",
+        "Download location" to "مكان التحميل", "Earlier downloads stay where they are." to "التحميلات السابقة تبقى بمكانها.",
+        "Internal storage" to "الذاكرة الداخلية", "SD card" to "بطاقة الذاكرة",
+        "Storage" to "التخزين", "Clear cache" to "مسح الكاش", "Cache cleared" to "تم مسح الكاش",
+        "Delete watched downloads" to "حذف التحميلات المشاهَدة", "Watched downloads deleted" to "تم حذف التحميلات المشاهَدة",
+        "Verification / Log in" to "التحقق / تسجيل الدخول",
     )
 }
