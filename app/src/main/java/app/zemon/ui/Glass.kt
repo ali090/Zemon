@@ -298,6 +298,7 @@ fun GlassPosterCard(
         }
         Text(
             title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
             fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp),
         )
         if (!subtitle.isNullOrBlank()) {

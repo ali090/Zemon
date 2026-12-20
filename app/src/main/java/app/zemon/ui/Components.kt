@@ -111,6 +111,7 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
         text,
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onBackground,
         modifier = modifier.padding(horizontal = 16.dp, vertical = 8.dp),
     )
 }
