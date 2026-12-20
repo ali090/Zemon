@@ -117,6 +117,10 @@ fun LibraryTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav:
         )
     }
 
+    val wide = isWide()
+    var detail by remember { mutableStateOf<LibraryEntry?>(null) }
+    val paneNav = remember(nav) { Nav(push = nav.push, pop = { detail = null }, openTab = nav.openTab) }
+    val twoPane = wide && detail != null
     fun toggleSel(e: LibraryEntry) {
         val k = keyOf(e)
         selected = if (k in selected) selected - k else selected + k
@@ -125,10 +129,6 @@ fun LibraryTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav:
         if (selecting) toggleSel(e) else if (wide) detail = e else nav.push(Screen.Details(e.sourceId, e.toAnime()))
     }
 
-    val wide = isWide()
-    var detail by remember { mutableStateOf<LibraryEntry?>(null) }
-    val paneNav = remember(nav) { Nav(push = nav.push, pop = { detail = null }, openTab = nav.openTab) }
-    val twoPane = wide && detail != null
     Row(modifier.fillMaxSize()) {
     Column(Modifier.weight(if (twoPane) 0.45f else 1f).fillMaxSize()) {
         if (selecting) {
