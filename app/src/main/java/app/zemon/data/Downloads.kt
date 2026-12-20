@@ -177,34 +177,55 @@ class DownloadManager(private val context: Context) {
                 kotlinx.coroutines.delay(4000)
             }
             gate.withPermit {
-                try {
-                    val limit = _limitGb.value
-                    if (limit > 0 && totalBytes() >= limit * 1024L * 1024L * 1024L) {
-                        throw IllegalStateException("Storage limit reached ($limit GB)")
+                var attempt = 0
+                while (true) {
+                    try {
+                        val limit = _limitGb.value
+                        if (limit > 0 && totalBytes() >= limit * 1024L * 1024L * 1024L) {
+                            throw IllegalStateException("Storage limit reached ($limit GB)")
+                        }
+                        mutate(id) { it.copy(status = DlStatus.DOWNLOADING, error = null) }
+                        val video = resolve(source, episode, find(id)?.quality ?: -1)
+                        val file = target(id, video)
+                        file.parentFile?.mkdirs()
+                        val written = if (video.videoUrl.contains(".m3u8", true)) {
+                            downloadHls(video, file, id)
+                        } else {
+                            downloadDirect(video, file, id)
+                            file
+                        }
+                        mutate(id) { it.copy(status = DlStatus.DONE, filePath = written.absolutePath, sizeBytes = written.length(), error = null) }
+                        break
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        if (e is java.io.IOException && attempt < 3) {
+                            attempt++
+                            Log.w("Downloads", "retry $attempt after ${e.message}")
+                            mutate(id) { it.copy(status = DlStatus.QUEUED, error = "Retrying ($attempt/3)") }
+                            _progress.update { it - id }
+                            kotlinx.coroutines.delay(3000L * attempt)
+                            continue
+                        }
+                        Log.e("Downloads", "download failed", e)
+                        logError(source.name, "download", e)
+                        mutate(id) { it.copy(status = DlStatus.FAILED, error = e.message ?: e.javaClass.simpleName) }
+                        break
+                    } finally {
+                        _progress.update { it - id }
                     }
-                    mutate(id) { it.copy(status = DlStatus.DOWNLOADING, error = null) }
-                    val video = resolve(source, episode, find(id)?.quality ?: -1)
-                    val file = target(id, video)
-                    file.parentFile?.mkdirs()
-                    val written = if (video.videoUrl.contains(".m3u8", true)) {
-                        downloadHls(video, file, id)
-                    } else {
-                        downloadDirect(video, file, id)
-                        file
-                    }
-                    mutate(id) { it.copy(status = DlStatus.DONE, filePath = written.absolutePath, sizeBytes = written.length(), error = null) }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    Log.e("Downloads", "download failed", e)
-                    logError(source.name, "download", e)
-                    mutate(id) { it.copy(status = DlStatus.FAILED, error = e.message ?: e.javaClass.simpleName) }
-                } finally {
-                    _progress.update { it - id }
                 }
             }
         }
     }
+
+    fun pauseAll() = _entries.value
+        .filter { it.status == DlStatus.QUEUED || it.status == DlStatus.DOWNLOADING }
+        .forEach { pause(it.id) }
+
+    fun cancelAllActive() = _entries.value
+        .filter { it.status == DlStatus.QUEUED || it.status == DlStatus.DOWNLOADING }
+        .forEach { cancelOrDelete(it.id) }
 
     fun cancelOrDelete(id: String) {
         jobs.remove(id)?.cancel()

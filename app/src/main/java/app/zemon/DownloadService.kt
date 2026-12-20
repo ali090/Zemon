@@ -31,6 +31,10 @@ class DownloadService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_PAUSE_ALL -> { Injekt.get<DownloadManager>().pauseAll(); return START_NOT_STICKY }
+            ACTION_CANCEL_ALL -> { Injekt.get<DownloadManager>().cancelAllActive(); return START_NOT_STICKY }
+        }
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW))
         ServiceCompat.startForeground(
@@ -71,10 +75,17 @@ class DownloadService : Service() {
             .setProgress(100, percent, indeterminate)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .addAction(0, label("Pause all"), actionIntent(ACTION_PAUSE_ALL, 1))
+            .addAction(0, label("Cancel all"), actionIntent(ACTION_CANCEL_ALL, 2))
             .setContentIntent(
                 PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE),
             )
             .build()
+
+    private fun label(s: String) = app.zemon.ui.Tr.t(Injekt.get<app.zemon.data.Store>().lang.value, s)
+
+    private fun actionIntent(action: String, code: Int) =
+        PendingIntent.getService(this, code, Intent(this, DownloadService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
 
     override fun onDestroy() {
         scope.cancel()
@@ -84,5 +95,7 @@ class DownloadService : Service() {
     companion object {
         private const val CHANNEL = "downloads"
         private const val NOTIF_ID = 42
+        private const val ACTION_PAUSE_ALL = "app.zemon.PAUSE_ALL"
+        private const val ACTION_CANCEL_ALL = "app.zemon.CANCEL_ALL"
     }
 }

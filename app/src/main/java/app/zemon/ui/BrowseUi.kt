@@ -57,7 +57,8 @@ fun BrowseTab(manager: ExtensionManager, modifier: Modifier, nav: Nav) {
     val store = remember { uy.kohesive.injekt.Injekt.get<app.zemon.data.Store>() }
     val searches by store.searches.collectAsState()
     val installed by manager.installed.collectAsState()
-    val sources = installed.flatMap { ext -> ext.sources.map { ext to it } }
+    val pinned by store.pinned.collectAsState()
+    val sources = installed.flatMap { ext -> ext.sources.map { ext to it } }.sortedByDescending { (_, s) -> s.id in pinned }
     var text by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
     var feedMode by remember { mutableStateOf(false) }
@@ -120,6 +121,15 @@ fun BrowseTab(manager: ExtensionManager, modifier: Modifier, nav: Nav) {
                     ListItem(
                         headlineContent = { Text(s.name) },
                         supportingContent = { Text("${s.lang}  •  ${ext.name} ${ext.versionName}") },
+                        trailingContent = {
+                            androidx.compose.material3.IconButton(onClick = { store.togglePin(s.id) }) {
+                                androidx.compose.material3.Icon(
+                                    androidx.compose.material.icons.Icons.Default.Star, null,
+                                    tint = if (s.id in pinned) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                )
+                            }
+                        },
                         modifier = Modifier.clickable { nav.push(Screen.Source(s.id)) },
                     )
                 }

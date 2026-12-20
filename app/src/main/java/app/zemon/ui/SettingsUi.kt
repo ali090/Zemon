@@ -105,7 +105,7 @@ fun SettingsScreen(manager: ExtensionManager, store: Store, nav: Nav, asTab: Boo
     val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
             try {
-                ctx.contentResolver.openOutputStream(uri)!!.use { it.write(store.exportBackup(manager.repoUrl).toByteArray()) }
+                ctx.contentResolver.openOutputStream(uri)!!.use { it.write(store.exportBackup(manager.repoUrl, app.zemon.data.SettingsBackup.collect()).toByteArray()) }
                 toast("Backup saved")
             } catch (e: Exception) {
                 toast("Backup failed: ${e.message}")
@@ -387,6 +387,14 @@ fun SettingsScreen(manager: ExtensionManager, store: Store, nav: Nav, asTab: Boo
             }
 
             Section("Data") {
+                val incognito by store.incognito.collectAsState()
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Incognito mode")
+                        Text("Watch history is not saved.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = incognito, onCheckedChange = { store.setIncognito(it) })
+                }
                 OutlinedButton(onClick = { nav.push(Screen.ErrorLog) }) { Text("Source error log") }
                 OutlinedButton(onClick = { nav.push(Screen.Health) }) { Text("Source health check") }
                 OutlinedButton(onClick = { store.clearHistory(); toast("History cleared") }) { Text("Clear watch history (this profile)") }
@@ -434,6 +442,7 @@ fun SettingsScreen(manager: ExtensionManager, store: Store, nav: Nav, asTab: Boo
                 TextButton(onClick = {
                     try {
                         store.importBackup(text)?.let { manager.repoUrl = it; manager.refreshAvailable() }
+                        app.zemon.data.SettingsBackup.apply(store.lastImportedSettings)
                         toast("Restored")
                     } catch (e: Exception) {
                         toast("Invalid backup: ${e.message}")

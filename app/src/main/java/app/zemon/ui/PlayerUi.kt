@@ -774,6 +774,7 @@ private fun EpisodePlayer(
                 onSeekTo = { player?.seekTo(it) },
                 onSeekBy = { d -> player?.seekTo((position + d).coerceIn(0L, duration.coerceAtLeast(0L))) },
                 onSpeed = { showSpeed = true; touchTick++ },
+                onSkip = { player?.seekTo((position + 85_000L).coerceIn(0L, duration.coerceAtLeast(0L))); touchTick++ },
                 onAspect = {
                     resizeIdx = (resizeIdx + 1) % resizeModes.size
                     showHud(listOf("Fit", "Zoom", "Stretch")[resizeIdx])

@@ -78,3 +78,11 @@ fun ErrorWithActions(message: String, source: eu.kanade.tachiyomi.animesource.An
         }
     }
 }
+
+
+/** Copies [text] to the clipboard and confirms with a toast (long-press on titles, like Aniyomi). */
+fun copyText(ctx: android.content.Context, text: String, lang: String) {
+    (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+        .setPrimaryClip(android.content.ClipData.newPlainText("text", text))
+    android.widget.Toast.makeText(ctx, Tr.t(lang, "Copied"), android.widget.Toast.LENGTH_SHORT).show()
+}

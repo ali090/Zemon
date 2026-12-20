@@ -122,6 +122,8 @@ fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initi
     val epHeaders = rememberHeaders(source)
     var menu by remember { mutableStateOf(false) }
     var epMenu by remember { mutableStateOf<SEpisode?>(null) }
+    val ctxD = LocalContext.current
+    val langD = LocalLang.current
 
     LaunchedEffect(source, reload) {
         if (source == null) return@LaunchedEffect
@@ -150,6 +152,7 @@ fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initi
             title = { Text(ep.name, maxLines = 2) },
             text = {
                 Column {
+                    TextButton(onClick = { copyText(ctxD, ep.name, langD); epMenu = null }) { Text("Copy name") }
                     TextButton(onClick = { store.setWatched(sourceId, anime, ep, !isWatched); epMenu = null }) {
                         Text(if (isWatched) "Mark as unwatched" else "Mark as watched")
                     }
@@ -205,7 +208,12 @@ fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initi
                                 modifier = Modifier.width(120.dp).height(180.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
                             )
                             Column(Modifier.padding(start = 14.dp)) {
-                                Text(anime.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                val cctx = LocalContext.current
+                                val clang = LocalLang.current
+                                Text(
+                                    anime.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.combinedClickable(onClick = {}, onLongClick = { copyText(cctx, anime.title, clang) }),
+                                )
                                 anime.author?.takeIf { it.isNotBlank() }?.let {
                                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
@@ -247,7 +255,10 @@ fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initi
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = if (expandDesc) Int.MAX_VALUE else 4,
-                                modifier = Modifier.padding(horizontal = 16.dp).clickable { expandDesc = !expandDesc },
+                                modifier = Modifier.padding(horizontal = 16.dp).combinedClickable(
+                                    onClick = { expandDesc = !expandDesc },
+                                    onLongClick = { copyText(ctxD, it, langD) },
+                                ),
                             )
                         }
                         val genres = anime.genre?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()

@@ -104,6 +104,7 @@ fun PlayerControls(
     onSeekTo: (Long) -> Unit,
     onSeekBy: (Long) -> Unit,
     onSpeed: () -> Unit,
+    onSkip: (() -> Unit)? = null,
     onAspect: () -> Unit,
     onLock: () -> Unit,
     onInteract: () -> Unit,
@@ -181,6 +182,18 @@ fun PlayerControls(
                     style = MaterialTheme.typography.labelLarge,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (onSkip != null) {
+                        Text(
+                            "+85s",
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable { onSkip() }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
                     Text(
                         speedLabel,
                         color = Color.White,

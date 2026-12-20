@@ -73,6 +73,7 @@ data class BackupFile(
     val activeProfile: String = DEFAULT_PROFILE,
     val repoUrl: String? = null,
     val profiles: List<ProfileBackup>,
+    val settings: Map<String, String> = emptyMap(),
 )
 
 const val DEFAULT_PROFILE = "default"
@@ -136,6 +137,20 @@ class Store(private val context: Context) {
     private val _fontScale = MutableStateFlow(meta.getFloat("font_scale", 1f))
     val fontScale: StateFlow<Float> = _fontScale
     fun setFontScale(v: Float) { _fontScale.value = v; meta.edit().putFloat("font_scale", v).apply() }
+
+    private val _incognito = MutableStateFlow(meta.getBoolean("incognito", false))
+    val incognito: StateFlow<Boolean> = _incognito
+    fun setIncognito(v: Boolean) { _incognito.value = v; meta.edit().putBoolean("incognito", v).apply() }
+
+    private val _pinned = MutableStateFlow(
+        (meta.getString("pinned", "") ?: "").split(',').mapNotNull { it.toLongOrNull() }.toSet(),
+    )
+    val pinned: StateFlow<Set<Long>> = _pinned
+    fun setPinned(ids: Set<Long>) { _pinned.value = ids; meta.edit().putString("pinned", ids.joinToString(",")).apply() }
+    fun togglePin(id: Long) = setPinned(if (id in _pinned.value) _pinned.value - id else _pinned.value + id)
+
+    /** Settings captured by the last [importBackup]; the caller applies them. */
+    var lastImportedSettings: Map<String, String> = emptyMap()
 
     /** Unlocked with the cheat code in Settings; shows 18+ extensions. */
     private val _adult = MutableStateFlow(meta.getBoolean("adult", false))
@@ -201,7 +216,7 @@ class Store(private val context: Context) {
     fun activeProfile(): Profile = _profiles.value.first { it.id == _activeId.value }
 
     // ---------------- backup / restore ----------------
-    fun exportBackup(repoUrl: String?): String {
+    fun exportBackup(repoUrl: String?, settings: Map<String, String> = emptyMap()): String {
         val list = _profiles.value.map { p ->
             val s = prefsOf(p.id)
             ProfileBackup(
@@ -215,12 +230,13 @@ class Store(private val context: Context) {
                 homeSources = s.getString(KEY_HOME_SOURCES, null),
             )
         }
-        return json.encodeToString(BackupFile.serializer(), BackupFile(activeProfile = _activeId.value, repoUrl = repoUrl, profiles = list))
+        return json.encodeToString(BackupFile.serializer(), BackupFile(activeProfile = _activeId.value, repoUrl = repoUrl, profiles = list, settings = settings))
     }
 
     /** Replaces every profile with the content of the backup. Returns the saved repo url, if any. */
     fun importBackup(text: String): String? {
         val b = json.decodeFromString(BackupFile.serializer(), text)
+        lastImportedSettings = b.settings
         require(b.profiles.isNotEmpty()) { "Backup has no profiles" }
         _profiles.value.forEach { prefsOf(it.id).edit().clear().apply() }
         b.profiles.forEach { pb ->
@@ -280,7 +296,7 @@ class Store(private val context: Context) {
         _history.value.firstOrNull { it.sourceId == sourceId && it.animeUrl == animeUrl && it.episodeUrl == episodeUrl }
 
     fun saveProgress(sourceId: Long, anime: SAnime, episode: SEpisode, positionMs: Long, durationMs: Long) {
-        if (durationMs <= 0) return
+        if (durationMs <= 0 || _incognito.value) return
         val e = HistoryEntry(
             sourceId, anime.url, anime.title, anime.thumbnail_url, episode.url, episode.name, positionMs, durationMs,
         )

@@ -95,6 +95,8 @@ class MpvPlayerActivity : ComponentActivity() {
     private var speed by mutableFloatStateOf(1f)
     private var sid by mutableStateOf("no")
     private var aid by mutableStateOf("auto")
+    private var remoteWake by mutableIntStateOf(0)
+    private var controlsShownFlag = true
     private val tracks = mutableStateListOf<Track>()
     private var aspectMode by mutableIntStateOf(0)
     private var lastHttpError: String? = null
@@ -299,6 +301,8 @@ class MpvPlayerActivity : ComponentActivity() {
         var audioMenu by remember { mutableStateOf(false) }
         var subMenu by remember { mutableStateOf(false) }
         var locked by remember { mutableStateOf(false) }
+        androidx.compose.runtime.SideEffect { controlsShownFlag = showControls }
+        androidx.compose.runtime.LaunchedEffect(remoteWake) { if (remoteWake > 0) { showControls = true; tick++ } }
         val accent = MaterialTheme.colorScheme.primary
 
         LaunchedEffect(showControls, tick, paused, dragging) {
@@ -365,6 +369,7 @@ class MpvPlayerActivity : ComponentActivity() {
                         val next = steps.firstOrNull { it > speed + 0.001f } ?: steps.first()
                         MPVLib.setPropertyDouble("speed", next.toDouble()); tick++
                     },
+                    onSkip = { seekBy(85); tick++ },
                     onAspect = { aspectMode = (aspectMode + 1) % 3; applyAspect(aspectMode); tick++ },
                     onLock = { locked = true; showControls = false },
                     onInteract = { tick++ },
@@ -420,6 +425,22 @@ class MpvPlayerActivity : ComponentActivity() {
             )
         }
         super.finish()
+    }
+
+    /** Remote / keyboard control while the on-screen controls are hidden (Android TV). */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.action == android.view.KeyEvent.ACTION_DOWN) {
+            when (event.keyCode) {
+                android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, android.view.KeyEvent.KEYCODE_SPACE -> { togglePause(); remoteWake++; return true }
+                android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_NUMPAD_ENTER ->
+                    if (!controlsShownFlag) { togglePause(); remoteWake++; return true }
+                android.view.KeyEvent.KEYCODE_DPAD_LEFT -> if (!controlsShownFlag) { seekBy(-10); return true }
+                android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> if (!controlsShownFlag) { seekBy(10); return true }
+                android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN ->
+                    if (!controlsShownFlag) { remoteWake++; return true }
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onPause() {

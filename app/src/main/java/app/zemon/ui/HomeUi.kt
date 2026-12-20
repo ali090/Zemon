@@ -70,7 +70,9 @@ fun HomeTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav: Na
     val activeId by store.activeId.collectAsState()
     val sources = installed.flatMap { it.sources }
     val sourceById = sources.associateBy { it.id }
-    val shownSources = if (homeAll) sources else sources.filter { it.id in homeSel }
+    val pinned by store.pinned.collectAsState()
+    val incognito by store.incognito.collectAsState()
+    val shownSources = (if (homeAll) sources else sources.filter { it.id in homeSel }).sortedByDescending { it.id in pinned }
     val continueList = remember(history) { store.continueWatching() }
     val favorites = library.filter { it.favorite }
     var showPicker by remember { mutableStateOf(false) }
@@ -143,6 +145,7 @@ fun HomeTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav: Na
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     BrandTitle()
+                    if (incognito) Text("Incognito", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 }
                 Avatar(
                     profiles.firstOrNull { it.id == activeId }?.name.orEmpty(),

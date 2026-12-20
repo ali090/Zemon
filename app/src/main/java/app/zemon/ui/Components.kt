@@ -51,12 +51,13 @@ fun PosterCard(
     onClick: () -> Unit,
 ) {
     val ctx = LocalContext.current
+    val plang = LocalLang.current
     Box(
         modifier
             .aspectRatio(2f / 3f)
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick ?: { copyText(ctx, title, plang) }),
     ) {
         AsyncImage(
             model = ImageRequest.Builder(ctx).data(thumb).apply { headers?.let { httpHeaders(it) } }.build(),

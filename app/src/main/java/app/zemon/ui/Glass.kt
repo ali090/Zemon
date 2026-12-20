@@ -273,8 +273,9 @@ fun GlassPosterCard(
     onClick: () -> Unit,
 ) {
     val ctx = LocalContext.current
+    val plang = LocalLang.current
     val shape = RoundedCornerShape(18.dp)
-    Column(Modifier.focusRing(RoundedCornerShape(20.dp)).combinedClickable(interactionSource = MutableInteractionSource(), indication = null, onLongClick = onLongClick, onClick = onClick)) {
+    Column(Modifier.focusRing(RoundedCornerShape(20.dp)).combinedClickable(interactionSource = MutableInteractionSource(), indication = null, onLongClick = onLongClick ?: { copyText(ctx, title, plang) }, onClick = onClick)) {
         Box(
             Modifier
                 .fillMaxWidth()
