@@ -56,12 +56,45 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
 class MainActivity : ComponentActivity() {
+    private var pendingShare by mutableStateOf<String?>(null)
+    private var pendingOpen by mutableStateOf<Pair<Long, eu.kanade.tachiyomi.animesource.model.SAnime>?>(null)
+
+    /** Text shared from another app (an anime name or a link) becomes a search query. */
+    private fun readShare(i: android.content.Intent?) {
+        if (i?.action == ContinueWidget.ACTION_OPEN) {
+            val url = i.getStringExtra("url") ?: return
+            val a = eu.kanade.tachiyomi.animesource.model.SAnime.create().also {
+                it.url = url
+                it.title = i.getStringExtra("title").orEmpty()
+                it.thumbnail_url = i.getStringExtra("thumb")
+            }
+            pendingOpen = i.getLongExtra("sid", 0L) to a
+            return
+        }
+        if (i?.action != android.content.Intent.ACTION_SEND) return
+        val raw = i.getStringExtra(android.content.Intent.EXTRA_TEXT)?.trim().orEmpty()
+        if (raw.isEmpty()) return
+        val url = Regex("https?://\\S+").find(raw)?.value
+        val q = if (url != null) {
+            val slug = runCatching { android.net.Uri.parse(url).pathSegments.lastOrNull { it.any { c -> c.isLetter() } } }.getOrNull().orEmpty()
+            slug.substringBeforeLast('.').replace(Regex("[-_+]+"), " ").replace(Regex("\\b(episode|ep|watch)\\b.*", RegexOption.IGNORE_CASE), "").trim()
+                .ifEmpty { raw.replace(url, "").trim() }
+        } else raw
+        if (q.isNotEmpty()) pendingShare = q.take(120)
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        readShare(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         requestNotificationPermission()
         PlayerState.enterPip = { enterPip() }
+        if (savedInstanceState == null) readShare(intent)
         val manager = Injekt.get<ExtensionManager>()
         val store = Injekt.get<Store>()
         setContent {
@@ -82,6 +115,12 @@ class MainActivity : ComponentActivity() {
                     openTab = { tab = it; stack = emptyList() },
                 )
                 CrashDialog()
+                androidx.compose.runtime.LaunchedEffect(pendingShare) {
+                    pendingShare?.let { nav.push(Screen.Search(it)); pendingShare = null }
+                }
+                androidx.compose.runtime.LaunchedEffect(pendingOpen) {
+                    pendingOpen?.let { (sid, a) -> nav.push(Screen.Details(sid, a)); pendingOpen = null }
+                }
 
                 val floatingBar = true
                 val bgColor = androidx.compose.ui.graphics.Color.Transparent
@@ -122,6 +161,7 @@ class MainActivity : ComponentActivity() {
                         Screen.Downloads -> DownloadsScreen(manager, nav)
                         Screen.ErrorLog -> ErrorLogScreen(nav)
                         Screen.Health -> app.zemon.ui.HealthScreen(manager, nav)
+                        Screen.Stats -> app.zemon.ui.StatsScreen(store, nav)
                         is Screen.Web -> WebViewScreen(top.url, nav)
                     }
                 }

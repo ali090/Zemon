@@ -54,6 +54,11 @@ object Tr {
     }
 
     private val rules: List<Pair<Regex, String>> = listOf(
+        Regex("✓ (.*)") to "✓ \$1",
+        Regex("Playing in (\\d+)") to "يبدأ بعد \$1",
+        Regex("(\\d+) selected") to "\$1 محدد",
+        Regex("(✓ )?Duplicates only \\((\\d+)\\)") to "\$1المكررة فقط (\$2)",
+        Regex("Remove (\\d+) duplicate entries\\? The copy you favorited or watched most is kept.") to "إزالة \$1 عنصر مكرر؟ تبقى النسخة اللي فضّلتها أو شاهدت منها أكثر.",
         Regex("Working: (\\d+)   Failing: (\\d+)") to "تعمل: \$1   فاشلة: \$2",
         Regex("(\\d+) ms  ·  (\\d+) results") to "\$1 ms  ·  \$2 نتيجة",
         Regex("Download quality \\((\\d+) episodes\\)") to "جودة التنزيل (\$1 حلقة)",
@@ -182,5 +187,13 @@ object Tr {
         "Storage" to "التخزين", "Clear cache" to "مسح الكاش", "Cache cleared" to "تم مسح الكاش",
         "Delete watched downloads" to "حذف التحميلات المشاهَدة", "Watched downloads deleted" to "تم حذف التحميلات المشاهَدة",
         "Verification / Log in" to "التحقق / تسجيل الدخول",
+        // v-next 2
+        "Autoplay next episode" to "تشغيل الحلقة التالية تلقائياً", "Skip filler episodes" to "تخطي الحلقات الحشو", "Next episode" to "الحلقة التالية", "Play now" to "شغّل الآن",
+        "Remove duplicates" to "إزالة المكررات", "Duplicate" to "مكرر", "Select all" to "تحديد الكل",
+        "Action" to "أكشن", "Adventure" to "مغامرة", "Comedy" to "كوميدي", "Drama" to "دراما", "Fantasy" to "فانتازيا", "Romance" to "رومانسي", "Sci-Fi" to "خيال علمي",
+        "Slice of Life" to "شريحة من الحياة", "Horror" to "رعب", "Mecha" to "ميكا", "Sports" to "رياضة", "Isekai" to "إيسيكاي",
+        "Statistics" to "الإحصائيات", "Hours watched" to "ساعات المشاهدة", "Episodes watched" to "حلقات مشاهَدة", "This week" to "هذا الأسبوع", "This month" to "هذا الشهر", "Most watched" to "الأكثر مشاهدة",
+        "Based on your watch history. Clearing the history resets these numbers." to "مبنية على سجل المشاهدة. مسح السجل يصفّر هذه الأرقام.",
+        "Nothing to continue yet" to "لا شيء للمتابعة بعد",
     )
 }

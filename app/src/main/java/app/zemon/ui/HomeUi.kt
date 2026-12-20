@@ -178,6 +178,14 @@ fun HomeTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav: Na
             }
         }
 
+        item {
+            val genres = listOf(
+                "Action", "Adventure", "Comedy", "Drama", "Fantasy", "Romance", "Sci-Fi",
+                "Slice of Life", "Horror", "Mecha", "Sports", "Isekai",
+            )
+            GlassChips(options = genres, selected = -1, onSelect = { nav.push(Screen.Search(genres[it])) })
+        }
+
         if (continueList.isNotEmpty()) {
             item { SectionTitle("Continue watching") }
             item {

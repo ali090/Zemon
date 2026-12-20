@@ -160,6 +160,27 @@ fun WatchScreen(
     val installed by manager.installed.collectAsState()
     val source = installed.flatMap { it.sources }.firstOrNull { it.id == sourceId }
     var index by remember { mutableIntStateOf(startIndex.coerceIn(0, (episodes.size - 1).coerceAtLeast(0))) }
+    val autoplay by store.autoplay.collectAsState()
+    val skipFiller by store.skipFiller.collectAsState()
+    var pendingNext by remember { mutableStateOf<Int?>(null) }
+    var secs by remember { mutableIntStateOf(5) }
+    // The list is ordered oldest-first here, so "next" is index + 1 (skipping filler when asked).
+    fun nextTarget(): Int? {
+        var i = index + 1
+        while (i < episodes.size) {
+            if (!skipFiller || !episodes[i].fillermark) return i
+            i++
+        }
+        return null
+    }
+    androidx.compose.runtime.LaunchedEffect(pendingNext) {
+        val t = pendingNext ?: return@LaunchedEffect
+        if (!autoplay) return@LaunchedEffect
+        secs = 5
+        while (secs > 0) { delay(1000); secs-- }
+        index = t
+        pendingNext = null
+    }
 
     // Full screen landscape like a real player.
     DisposableEffect(Unit) {
@@ -183,6 +204,7 @@ fun WatchScreen(
         onDispose {
             PlayerState.active = false; PlayerState.inPip = false
             runCatching { Injekt.get<app.zemon.data.DownloadManager>().deleteWatched() }
+            runCatching { app.zemon.ContinueWidget.refresh(ctx) }
         }
     }
 
@@ -204,8 +226,27 @@ fun WatchScreen(
                     nextEpisode = episodes.getOrNull(index + 1),
                     onPrev = { index-- },
                     onNext = { index++ },
+                    onEnded = {
+                        val t = nextTarget()
+                        if (t == null) nav.pop() else pendingNext = t
+                    },
                     onBack = nav.pop,
                 )
+            }
+            pendingNext?.let { t ->
+                androidx.compose.foundation.layout.Column(
+                    Modifier.align(Alignment.BottomEnd).padding(24.dp)
+                        .background(Color(0xCC000000), androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                        .padding(16.dp),
+                ) {
+                    Text("Next episode", color = Color.White.copy(alpha = 0.7f))
+                    Text(episodes[t].name, color = Color.White, maxLines = 2)
+                    if (autoplay) Text("Playing in $secs", color = Color.White.copy(alpha = 0.7f), modifier = Modifier.padding(top = 4.dp))
+                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.OutlinedButton(onClick = { pendingNext = null }) { Text("Cancel", color = Color.White) }
+                        androidx.compose.material3.Button(onClick = { index = t; pendingNext = null }) { Text("Play now") }
+                    }
+                }
             }
         }
     }
@@ -223,6 +264,7 @@ private fun EpisodePlayer(
     nextEpisode: SEpisode?,
     onPrev: () -> Unit,
     onNext: () -> Unit,
+    onEnded: () -> Unit,
     onBack: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -371,7 +413,7 @@ private fun EpisodePlayer(
     LaunchedEffect(ended) {
         if (ended) {
             store.saveProgress(source.id, anime, episode, duration, duration)
-            if (sleepEnd) { sleepEnd = false } else if (hasNext) onNext()
+            if (sleepEnd) { sleepEnd = false } else if (hasNext) onEnded()
         }
     }
 
@@ -441,7 +483,7 @@ private fun EpisodePlayer(
         val finished = d?.getBooleanExtra(app.zemon.player.MpvPlayerActivity.RESULT_ENDED, false) == true
         if (dur > 0) store.saveProgress(source.id, anime, episode, if (finished) dur else pos, dur)
         when {
-            finished -> if (hasNext) onNext() else onBack()
+            finished -> if (hasNext) onEnded() else onBack()
             err != null -> {
                 app.zemon.data.logError(source.name, "mpv", IllegalStateException(err))
                 playerError = "mpv: $err"

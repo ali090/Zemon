@@ -153,6 +153,14 @@ class Store(private val context: Context) {
     val libSort: StateFlow<String> = _libSort
     fun setLibSort(v: String) { _libSort.value = v; meta.edit().putString("lib_sort", v).apply() }
 
+    private val _autoplay = MutableStateFlow(meta.getBoolean("autoplay", true))
+    val autoplay: StateFlow<Boolean> = _autoplay
+    fun setAutoplay(v: Boolean) { _autoplay.value = v; meta.edit().putBoolean("autoplay", v).apply() }
+
+    private val _skipFiller = MutableStateFlow(meta.getBoolean("skip_filler", false))
+    val skipFiller: StateFlow<Boolean> = _skipFiller
+    fun setSkipFiller(v: Boolean) { _skipFiller.value = v; meta.edit().putBoolean("skip_filler", v).apply() }
+
     private val _libList = MutableStateFlow(meta.getBoolean("lib_list", false))
     val libList: StateFlow<Boolean> = _libList
     fun setLibList(v: Boolean) { _libList.value = v; meta.edit().putBoolean("lib_list", v).apply() }

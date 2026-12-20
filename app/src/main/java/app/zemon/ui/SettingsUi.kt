@@ -179,6 +179,16 @@ fun SettingsScreen(manager: ExtensionManager, store: Store, nav: Nav, asTab: Boo
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(top = 6.dp),
                 )
+                val autoplayOn by store.autoplay.collectAsState()
+                val skipFillerOn by store.skipFiller.collectAsState()
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Autoplay next episode", modifier = Modifier.weight(1f))
+                    Switch(checked = autoplayOn, onCheckedChange = { store.setAutoplay(it) })
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Skip filler episodes", modifier = Modifier.weight(1f))
+                    Switch(checked = skipFillerOn, onCheckedChange = { store.setSkipFiller(it) })
+                }
             }
 
             Section("Appearance") {
@@ -444,6 +454,7 @@ fun SettingsScreen(manager: ExtensionManager, store: Store, nav: Nav, asTab: Boo
                 }
                 OutlinedButton(onClick = { nav.push(Screen.ErrorLog) }) { Text("Source error log") }
                 OutlinedButton(onClick = { nav.push(Screen.Health) }) { Text("Source health check") }
+                OutlinedButton(onClick = { nav.push(Screen.Stats) }) { Text("Statistics") }
                 OutlinedButton(onClick = { store.clearHistory(); toast("History cleared") }) { Text("Clear watch history (this profile)") }
                 Text(
                     "Zemon 0.4 · runs Aniyomi extensions",
