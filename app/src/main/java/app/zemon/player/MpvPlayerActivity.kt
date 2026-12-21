@@ -1,6 +1,8 @@
 package app.zemon.player
 
 import android.content.Intent
+import uy.kohesive.injekt.api.get
+import uy.kohesive.injekt.Injekt
 import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.os.Bundle
@@ -309,7 +311,7 @@ class MpvPlayerActivity : ComponentActivity() {
         var subMenu by remember { mutableStateOf(false) }
         var locked by remember { mutableStateOf(false) }
         var hud by remember { mutableStateOf<String?>(null) }
-        val store = remember { uy.kohesive.injekt.Injekt.get<app.zemon.data.Store>() }
+        val store = remember { Injekt.get<app.zemon.data.Store>() }
         val night by store.nightLevel.collectAsState()
         var hudTick by remember { mutableIntStateOf(0) }
         val audio = remember { getSystemService(AUDIO_SERVICE) as AudioManager }
