@@ -455,6 +455,7 @@ fun SettingsScreen(manager: ExtensionManager, store: Store, nav: Nav, asTab: Boo
                 OutlinedButton(onClick = { nav.push(Screen.ErrorLog) }) { Text("Source error log") }
                 OutlinedButton(onClick = { nav.push(Screen.Health) }) { Text("Source health check") }
                 OutlinedButton(onClick = { nav.push(Screen.Stats) }) { Text("Statistics") }
+                OutlinedButton(onClick = { nav.push(Screen.History) }) { Text("Watch history") }
                 OutlinedButton(onClick = { store.clearHistory(); toast("History cleared") }) { Text("Clear watch history (this profile)") }
                 Text(
                     "Zemon 0.4 · runs Aniyomi extensions",

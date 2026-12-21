@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.VideoSettings
 import androidx.compose.material.icons.rounded.ClosedCaption
@@ -549,9 +550,26 @@ private fun EpisodePlayer(
         }
         val alt = videosByHoster.values.flatten().firstOrNull { it.videoUrl !in failedVideos }
         if (alt != null && localFile == null) {
+            hud = "Trying another source…"; hudTick++
             delay(1200)
             playerError = null
             selectVideo(alt, "Auto · ${alt.videoTitle}")
+        } else if (alt == null && localFile == null) {
+            // Every loaded video failed: load hosters that were not opened yet and try those.
+            val hs = hosters
+            if (hs != null) {
+                for (i in hs.indices) {
+                    if (videosByHoster.containsKey(i) || hosterErrors.containsKey(i)) continue
+                    hud = "Trying another source…"; hudTick++
+                    loadHoster(i, hs[i])
+                    val v = videosByHoster[i]?.firstOrNull { it.videoUrl !in failedVideos }
+                    if (v != null) {
+                        playerError = null
+                        selectVideo(v, "Auto · ${v.videoTitle}")
+                        break
+                    }
+                }
+            }
         }
     }
 
@@ -638,6 +656,9 @@ private fun EpisodePlayer(
             },
             modifier = Modifier.fillMaxSize(),
         )
+
+        val night by store.nightLevel.collectAsState()
+        if (night > 0) Box(Modifier.fillMaxSize().background(Color(0xFFFF9800).copy(alpha = nightAlpha(night))))
 
         // gestures layer
         Box(
@@ -825,6 +846,11 @@ private fun EpisodePlayer(
                 onLock = { locked = true; controls = false },
                 onInteract = { touchTick++ },
                 topActions = {
+                    PlayerIconButton(Icons.Rounded.NightsStay) {
+                        val n = (night + 1) % 4
+                        store.setNightLevel(n)
+                        showHud("Night filter: " + listOf("Off", "Low", "Medium", "High")[n])
+                    }
                     PlayerIconButton(Icons.Rounded.PictureInPictureAlt) { PlayerState.enterPip?.invoke() }
                     PlayerIconButton(Icons.Rounded.ClosedCaption) { showSubs = true; touchTick++ }
                     PlayerIconButton(Icons.Rounded.VideoSettings) { showSources = true; touchTick++ }

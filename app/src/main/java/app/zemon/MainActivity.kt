@@ -190,6 +190,7 @@ class MainActivity : ComponentActivity() {
                         Screen.ErrorLog -> ErrorLogScreen(nav)
                         Screen.Health -> app.zemon.ui.HealthScreen(manager, nav)
                         Screen.Stats -> app.zemon.ui.StatsScreen(store, nav)
+                        Screen.History -> app.zemon.ui.HistoryScreen(manager, store, nav)
                         is Screen.Web -> WebViewScreen(top.url, nav)
                     }
                 }

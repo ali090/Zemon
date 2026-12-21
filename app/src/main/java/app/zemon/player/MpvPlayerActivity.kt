@@ -15,6 +15,8 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import android.media.AudioManager
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
+import androidx.compose.material.icons.rounded.NightsStay
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -307,6 +309,8 @@ class MpvPlayerActivity : ComponentActivity() {
         var subMenu by remember { mutableStateOf(false) }
         var locked by remember { mutableStateOf(false) }
         var hud by remember { mutableStateOf<String?>(null) }
+        val store = remember { uy.kohesive.injekt.Injekt.get<app.zemon.data.Store>() }
+        val night by store.nightLevel.collectAsState()
         var hudTick by remember { mutableIntStateOf(0) }
         val audio = remember { getSystemService(AUDIO_SERVICE) as AudioManager }
         val maxVol = remember { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
@@ -386,6 +390,7 @@ class MpvPlayerActivity : ComponentActivity() {
                         .padding(horizontal = 18.dp, vertical = 10.dp),
                 )
             }
+            if (night > 0) Box(Modifier.fillMaxSize().background(Color(0xFFFF9800).copy(alpha = app.zemon.ui.nightAlpha(night))))
             if (inPip) return@Box
             if (loading && errorText == null) {
                 CircularProgressIndicator(Modifier.align(Alignment.Center), color = accent)
@@ -432,6 +437,11 @@ class MpvPlayerActivity : ComponentActivity() {
                     onLock = { locked = true; showControls = false },
                     onInteract = { tick++ },
                     topActions = {
+                        PlayerIconButton(Icons.Rounded.NightsStay) {
+                            val n = (night + 1) % 4
+                            store.setNightLevel(n)
+                            showHud("Night filter: " + listOf("Off", "Low", "Medium", "High")[n]); tick++
+                        }
                         PlayerIconButton(Icons.Rounded.PictureInPictureAlt) { enterPip() }
                         Box {
                             PlayerIconButton(Icons.Rounded.Audiotrack) { audioMenu = true; tick++ }

@@ -54,6 +54,7 @@ object Tr {
     }
 
     private val rules: List<Pair<Regex, String>> = listOf(
+        Regex("Night filter: (.*)") to "الفلتر الليلي: \$1",
         Regex("✓ (.*)") to "✓ \$1",
         Regex("Playing in (\\d+)") to "يبدأ بعد \$1",
         Regex("(\\d+) selected") to "\$1 محدد",
@@ -195,5 +196,10 @@ object Tr {
         "Statistics" to "الإحصائيات", "Hours watched" to "ساعات المشاهدة", "Episodes watched" to "حلقات مشاهَدة", "This week" to "هذا الأسبوع", "This month" to "هذا الشهر", "Most watched" to "الأكثر مشاهدة",
         "Based on your watch history. Clearing the history resets these numbers." to "مبنية على سجل المشاهدة. مسح السجل يصفّر هذه الأرقام.",
         "Nothing to continue yet" to "لا شيء للمتابعة بعد",
+        // v-next 3
+        "Low" to "خفيف", "Medium" to "متوسط", "High" to "عالي", "Trying another source…" to "جارٍ تجربة مصدر ثاني…",
+        "Watch history" to "سجل المشاهدة", "Clear watch history?" to "مسح سجل المشاهدة؟", "No watch history yet." to "لا يوجد سجل مشاهدة بعد.",
+        "Search history" to "ابحث بالسجل", "Today" to "اليوم", "Yesterday" to "أمس", "Watched" to "تمت مشاهدتها", "Clear" to "مسح",
+        "Cover saved" to "تم حفظ الغلاف", "Could not save the cover" to "تعذر حفظ الغلاف",
     )
 }

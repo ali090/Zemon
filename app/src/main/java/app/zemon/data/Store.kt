@@ -161,6 +161,10 @@ class Store(private val context: Context) {
     val skipFiller: StateFlow<Boolean> = _skipFiller
     fun setSkipFiller(v: Boolean) { _skipFiller.value = v; meta.edit().putBoolean("skip_filler", v).apply() }
 
+    private val _night = MutableStateFlow(meta.getInt("night", 0))
+    val nightLevel: StateFlow<Int> = _night
+    fun setNightLevel(v: Int) { _night.value = v; meta.edit().putInt("night", v).apply() }
+
     private val _libList = MutableStateFlow(meta.getBoolean("lib_list", false))
     val libList: StateFlow<Boolean> = _libList
     fun setLibList(v: Boolean) { _libList.value = v; meta.edit().putBoolean("lib_list", v).apply() }
@@ -324,6 +328,9 @@ class Store(private val context: Context) {
     }
 
     fun clearHistory() = saveHist(emptyList())
+
+    fun removeHistoryEntry(e: HistoryEntry) =
+        saveHist(_history.value.filterNot { it.sourceId == e.sourceId && it.animeUrl == e.animeUrl && it.episodeUrl == e.episodeUrl })
 
     /** Removes an anime from "Continue watching" (drops its unfinished history entries). */
     fun removeFromContinue(sourceId: Long, animeUrl: String) =

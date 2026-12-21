@@ -123,6 +123,7 @@ fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initi
     val epHeaders = rememberHeaders(source)
     var menu by remember { mutableStateOf(false) }
     var jumpDialog by remember { mutableStateOf(false) }
+    var showCover by remember { mutableStateOf(false) }
     var jumpText by remember { mutableStateOf("") }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val uiScope = androidx.compose.runtime.rememberCoroutineScope()
@@ -172,6 +173,12 @@ fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initi
             },
             confirmButton = { TextButton(onClick = { epMenu = null }) { Text("Close") } },
         )
+    }
+
+    if (showCover) {
+        anime.thumbnail_url?.takeIf { it.isNotBlank() }?.let { u ->
+            CoverDialog(u, rememberHeaders(source), source, anime.title) { showCover = false }
+        }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -236,7 +243,8 @@ fun DetailsScreen(manager: ExtensionManager, store: Store, sourceId: Long, initi
                                     .apply { headers?.let { httpHeaders(it) } }.build(),
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
-                                modifier = Modifier.width(120.dp).height(180.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
+                                modifier = Modifier.width(120.dp).height(180.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                                    .clickable { showCover = true },
                             )
                             Column(Modifier.padding(start = 14.dp)) {
                                 val cctx = LocalContext.current

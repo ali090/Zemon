@@ -39,6 +39,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.History
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,10 +59,12 @@ import kotlinx.coroutines.withContext
 
 /** Keeps the Home rows between tab switches. */
 object HomeCache {
+    var version by mutableIntStateOf(0)
     val popular = mutableStateMapOf<Long, List<SAnime>>()
     val errors = mutableStateMapOf<Long, String>()
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun HomeTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav: Nav) {
     val installed by manager.installed.collectAsState()
@@ -100,7 +106,14 @@ fun HomeTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav: Na
     }
 
     val safe by app.zemon.data.SafeMode.active.collectAsState()
-    LazyColumn(modifier.fillMaxSize()) {
+    var refreshing by remember { mutableStateOf(false) }
+    LaunchedEffect(refreshing) { if (refreshing) { kotlinx.coroutines.delay(900); refreshing = false } }
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = { refreshing = true; HomeCache.popular.clear(); HomeCache.errors.clear(); HomeCache.version++ },
+        modifier = modifier.fillMaxSize(),
+    ) {
+    LazyColumn(Modifier.fillMaxSize()) {
         if (safe) item {
             Column(
                 Modifier.fillMaxWidth().padding(16.dp)
@@ -135,6 +148,7 @@ fun HomeTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav: Na
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = { nav.openTab(1) }) { Icon(Icons.Default.Search, null) }
+                IconButton(onClick = { nav.push(Screen.History) }) { Icon(Icons.Default.History, null) }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     val who = profiles.firstOrNull { it.id == activeId }?.name.orEmpty()
                     val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
@@ -234,6 +248,7 @@ fun HomeTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav: Na
         val rows = if (chip == 0) shownSources else shownSources.getOrNull(chip - 1)?.let { listOf(it) } ?: shownSources
         items(rows, key = { "src" + it.id }) { source -> SourceRow(source, nav) }
     }
+    }
 
     removing?.let { hh ->
         AlertDialog(
@@ -324,7 +339,7 @@ fun HomeTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav: Na
 
 @Composable
 private fun SourceRow(source: AnimeSource, nav: Nav) {
-    LaunchedEffect(source.id) {
+    LaunchedEffect(source.id, HomeCache.version) {
         if (HomeCache.popular.containsKey(source.id) || HomeCache.errors.containsKey(source.id)) return@LaunchedEffect
         try {
             HomeCache.popular[source.id] = withContext(Dispatchers.IO) { source.getPopularAnime(1).animes.take(20) }

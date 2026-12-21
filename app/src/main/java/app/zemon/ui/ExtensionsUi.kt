@@ -74,6 +74,7 @@ private fun Heading(text: String, trailing: @Composable () -> Unit = {}) {
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun ExtensionsTab(manager: ExtensionManager, modifier: Modifier) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -98,7 +99,14 @@ fun ExtensionsTab(manager: ExtensionManager, modifier: Modifier) {
         (langSel == "all" || it.lang == langSel) && (query.isBlank() || it.name.contains(query, true))
     }
 
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    var refreshing by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(refreshing) { if (refreshing) { kotlinx.coroutines.delay(1200); refreshing = false } }
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = { refreshing = true; manager.refreshAvailable(); manager.reloadInstalled() },
+        modifier = modifier.fillMaxSize(),
+    ) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Extensions", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -226,5 +234,6 @@ fun ExtensionsTab(manager: ExtensionManager, modifier: Modifier) {
                 }
             }
         }
+    }
     }
 }
