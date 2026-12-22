@@ -17,6 +17,7 @@ object SettingsBackup {
             "incognito" to s.incognito.value.toString(),
             "pinned" to s.pinned.value.joinToString(","),
             "autoplay" to s.autoplay.value.toString(),
+            "perf" to s.perfMode.value.toString(),
             "skip_filler" to s.skipFiller.value.toString(),
             "dl_wifi_only" to d.wifiOnly.value.toString(),
             "dl_limit_gb" to d.limitGb.value.toString(),
@@ -39,6 +40,7 @@ object SettingsBackup {
         m["font_scale"]?.toFloatOrNull()?.let { s.setFontScale(it) }
         m["incognito"]?.toBooleanStrictOrNull()?.let { s.setIncognito(it) }
         m["pinned"]?.let { p -> s.setPinned(p.split(',').mapNotNull { it.toLongOrNull() }.toSet()) }
+        m["perf"]?.toBooleanStrictOrNull()?.let { s.setPerfMode(it) }
         m["autoplay"]?.toBooleanStrictOrNull()?.let { s.setAutoplay(it) }
         m["skip_filler"]?.toBooleanStrictOrNull()?.let { s.setSkipFiller(it) }
         m["dl_wifi_only"]?.toBooleanStrictOrNull()?.let { d.setWifiOnly(it) }

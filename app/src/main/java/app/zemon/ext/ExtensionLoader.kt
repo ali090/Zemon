@@ -39,7 +39,14 @@ object ExtensionLoader {
             @Suppress("DEPRECATION")
             pm.getInstalledPackages(PACKAGE_FLAGS)
         }
-        return pkgs.filter { isExtension(it) }.mapNotNull { load(context, it) }
+        val exts = pkgs.filter { isExtension(it) }
+        // Class loading of each extension is independent: do a few at a time instead of one after another.
+        return kotlinx.coroutines.runBlocking {
+            val dispatcher = kotlinx.coroutines.Dispatchers.IO.limitedParallelism(4)
+            exts.map { p -> kotlinx.coroutines.async(dispatcher) { load(context, p) } }
+                .let { jobs -> kotlinx.coroutines.awaitAll(*jobs.toTypedArray()) }
+                .filterNotNull()
+        }
     }
 
     fun loadOne(context: Context, pkgName: String): InstalledExtension? {

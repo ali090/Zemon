@@ -40,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import kotlinx.coroutines.sync.withPermit
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.material.icons.filled.History
@@ -62,6 +63,54 @@ object HomeCache {
     var version by mutableIntStateOf(0)
     val popular = mutableStateMapOf<Long, List<SAnime>>()
     val errors = mutableStateMapOf<Long, String>()
+    val time = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+    /** At most 3 sources are asked at once so the home screen does not flood the network and the CPU. */
+    val gate = kotlinx.coroutines.sync.Semaphore(3)
+    const val TTL_MS = 15 * 60 * 1000L
+    private var loaded = false
+
+    private fun file(ctx: android.content.Context) = java.io.File(ctx.filesDir, "home_cache.json")
+
+    /** Shows the previous session's rows immediately; they are refreshed in the background when stale. */
+    @Synchronized
+    fun load(ctx: android.content.Context) {
+        if (loaded) return
+        loaded = true
+        runCatching {
+            val f = file(ctx)
+            if (!f.exists()) return
+            val root = org.json.JSONObject(f.readText())
+            root.keys().forEach { k ->
+                val o = root.getJSONObject(k)
+                val arr = o.getJSONArray("a")
+                val list = (0 until arr.length()).map { i ->
+                    val a = arr.getJSONObject(i)
+                    SAnime.create().also {
+                        it.url = a.getString("u"); it.title = a.getString("t")
+                        it.thumbnail_url = a.optString("i").ifEmpty { null }
+                        it.genre = a.optString("g").ifEmpty { null }
+                    }
+                }
+                popular[k.toLong()] = list
+                time[k.toLong()] = o.getLong("t")
+            }
+        }
+    }
+
+    @Synchronized
+    fun save(ctx: android.content.Context) {
+        runCatching {
+            val root = org.json.JSONObject()
+            popular.entries.toList().forEach { (id, list) ->
+                val arr = org.json.JSONArray()
+                list.forEach { a ->
+                    arr.put(org.json.JSONObject().put("u", a.url).put("t", a.title).put("i", a.thumbnail_url ?: "").put("g", a.genre ?: ""))
+                }
+                root.put(id.toString(), org.json.JSONObject().put("t", time[id] ?: 0L).put("a", arr))
+            }
+            file(ctx).writeText(root.toString())
+        }
+    }
 }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -74,6 +123,8 @@ fun HomeTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav: Na
     val homeSel by store.homeSources.collectAsState()
     val profiles by store.profiles.collectAsState()
     val activeId by store.activeId.collectAsState()
+    val homeCtx = androidx.compose.ui.platform.LocalContext.current
+    remember { HomeCache.load(homeCtx.applicationContext) }
     val sources = installed.flatMap { it.sources }
     val sourceById = sources.associateBy { it.id }
     val pinned by store.pinned.collectAsState()
@@ -110,7 +161,7 @@ fun HomeTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav: Na
     LaunchedEffect(refreshing) { if (refreshing) { kotlinx.coroutines.delay(900); refreshing = false } }
     androidx.compose.material3.pulltorefresh.PullToRefreshBox(
         isRefreshing = refreshing,
-        onRefresh = { refreshing = true; HomeCache.popular.clear(); HomeCache.errors.clear(); HomeCache.version++ },
+        onRefresh = { refreshing = true; HomeCache.errors.clear(); HomeCache.time.clear(); HomeCache.version++ },
         modifier = modifier.fillMaxSize(),
     ) {
     LazyColumn(Modifier.fillMaxSize()) {
@@ -339,13 +390,20 @@ fun HomeTab(manager: ExtensionManager, store: Store, modifier: Modifier, nav: Na
 
 @Composable
 private fun SourceRow(source: AnimeSource, nav: Nav) {
+    val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
     LaunchedEffect(source.id, HomeCache.version) {
-        if (HomeCache.popular.containsKey(source.id) || HomeCache.errors.containsKey(source.id)) return@LaunchedEffect
+        val fresh = HomeCache.time[source.id]?.let { System.currentTimeMillis() - it < HomeCache.TTL_MS } == true
+        if ((HomeCache.popular.containsKey(source.id) && fresh) || HomeCache.errors.containsKey(source.id)) return@LaunchedEffect
         try {
-            HomeCache.popular[source.id] = withContext(Dispatchers.IO) { source.getPopularAnime(1).animes.take(20) }
+            val list = HomeCache.gate.withPermit { withContext(Dispatchers.IO) { source.getPopularAnime(1).animes.take(20) } }
+            HomeCache.popular[source.id] = list
+            HomeCache.time[source.id] = System.currentTimeMillis()
+            HomeCache.errors.remove(source.id)
+            withContext(Dispatchers.IO) { HomeCache.save(appCtx) }
         } catch (e: Throwable) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            HomeCache.errors[source.id] = e.readable()
+            // Keep showing the cached row if the refresh failed.
+            if (!HomeCache.popular.containsKey(source.id)) HomeCache.errors[source.id] = e.readable()
         }
     }
     Row(

@@ -195,7 +195,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 }
-                app.zemon.ui.ThemeBackdrop(themeId, amoled, showDecor = top !is Screen.Watch, content = body)
+                val perfMode by store.perfMode.collectAsState()
+                app.zemon.ui.ThemeBackdrop(themeId, amoled, showDecor = top !is Screen.Watch && !perfMode, content = body)
             }
         }
     }

@@ -201,5 +201,7 @@ object Tr {
         "Watch history" to "سجل المشاهدة", "Clear watch history?" to "مسح سجل المشاهدة؟", "No watch history yet." to "لا يوجد سجل مشاهدة بعد.",
         "Search history" to "ابحث بالسجل", "Today" to "اليوم", "Yesterday" to "أمس", "Watched" to "تمت مشاهدتها", "Clear" to "مسح",
         "Cover saved" to "تم حفظ الغلاف", "Could not save the cover" to "تعذر حفظ الغلاف",
+        // v-next 4
+        "Light performance mode" to "وضع الأداء الخفيف", "Turns off animated backgrounds. Recommended for weak devices." to "يطفي الخلفيات المتحركة. مناسب للأجهزة الضعيفة.",
     )
 }

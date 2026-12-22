@@ -192,7 +192,15 @@ fun SettingsScreen(manager: ExtensionManager, store: Store, nav: Nav, asTab: Boo
             }
 
             Section("Appearance") {
-                Text("Theme")
+                val perfOn by store.perfMode.collectAsState()
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Light performance mode")
+                        Text("Turns off animated backgrounds. Recommended for weak devices.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = perfOn, onCheckedChange = { store.setPerfMode(it) })
+                }
+                Text("Theme", modifier = Modifier.padding(top = 8.dp))
                 androidx.compose.foundation.lazy.LazyRow(
                     Modifier.padding(vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),

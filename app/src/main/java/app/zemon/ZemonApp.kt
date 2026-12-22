@@ -5,6 +5,7 @@ import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import okio.Path.Companion.toPath
 import app.zemon.data.DownloadManager
 import app.zemon.data.ErrorLog
 import app.zemon.data.Store
@@ -68,6 +69,13 @@ class ZemonApp : Application(), SingletonImageLoader.Factory {
         val network = Injekt.get<NetworkHelper>()
         return ImageLoader.Builder(context)
             .components { add(OkHttpNetworkFetcherFactory(callFactory = { network.client })) }
+            .memoryCache { coil3.memory.MemoryCache.Builder().maxSizePercent(context, 0.2).build() }
+            .diskCache {
+                coil3.disk.DiskCache.Builder()
+                    .directory(java.io.File(cacheDir, "image_cache").absolutePath.toPath())
+                    .maxSizeBytes(200L * 1024 * 1024)
+                    .build()
+            }
             .build()
     }
 

@@ -20,9 +20,12 @@ android {
 
     buildTypes {
         release {
-            // Extensions look up classes of the host at runtime: never shrink/obfuscate.
-            isMinifyEnabled = false
-            isShrinkResources = false
+            // Shrinking only (no obfuscation, no optimisation); everything extensions use is kept by
+            // proguard-rules.pro. If a build ever fails because of it: ./gradlew assembleRelease -Pzemon.minify=false
+            val minify = (project.findProperty("zemon.minify") as String?)?.toBoolean() ?: true
+            isMinifyEnabled = minify
+            isShrinkResources = minify
+            proguardFiles(getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("debug")
         }
     }

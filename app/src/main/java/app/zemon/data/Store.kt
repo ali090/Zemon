@@ -165,6 +165,14 @@ class Store(private val context: Context) {
     val nightLevel: StateFlow<Int> = _night
     fun setNightLevel(v: Int) { _night.value = v; meta.edit().putInt("night", v).apply() }
 
+    // Animated backgrounds are pretty but cost battery and frames: off by default on low-RAM devices.
+    private val _perf = MutableStateFlow(
+        if (meta.contains("perf")) meta.getBoolean("perf", false)
+        else (context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.isLowRamDevice == true,
+    )
+    val perfMode: StateFlow<Boolean> = _perf
+    fun setPerfMode(v: Boolean) { _perf.value = v; meta.edit().putBoolean("perf", v).apply() }
+
     private val _libList = MutableStateFlow(meta.getBoolean("lib_list", false))
     val libList: StateFlow<Boolean> = _libList
     fun setLibList(v: Boolean) { _libList.value = v; meta.edit().putBoolean("lib_list", v).apply() }
