@@ -1,6 +1,8 @@
 package app.zemon.ext
 
 import android.content.Context
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.util.Log
@@ -43,8 +45,9 @@ object ExtensionLoader {
         // Class loading of each extension is independent: do a few at a time instead of one after another.
         return kotlinx.coroutines.runBlocking {
             val dispatcher = kotlinx.coroutines.Dispatchers.IO.limitedParallelism(4)
-            exts.map { p -> kotlinx.coroutines.async(dispatcher) { load(context, p) } }
-                .let { jobs -> kotlinx.coroutines.awaitAll(*jobs.toTypedArray()) }
+            val scope = this
+            exts.map { p -> scope.async(dispatcher) { load(context, p) } }
+                .awaitAll()
                 .filterNotNull()
         }
     }
